@@ -214,6 +214,29 @@ export const AccountsView: React.FC<AccountsViewProps> = ({ snapshot, onRefresh 
             </div>
           );
         })}
+
+        <button
+          type="button"
+          onClick={async () => {
+            const name = window.prompt('Nombre para la nueva cuenta (ej. Tienda Moda):');
+            if (!name?.trim()) return;
+            await bridge.data.saveAccount({
+              id: crypto.randomUUID(),
+              name: name.trim(),
+              authMode: 'assisted',
+              status: 'disconnected',
+              createdAt: Date.now(),
+            });
+            await onRefresh();
+          }}
+          className="border-2 border-dashed border-[#1E2A31] hover:border-emerald-500/50 rounded-xl p-6 flex flex-col items-center justify-center gap-2 text-center transition-colors min-h-[210px]"
+        >
+          <div className="w-10 h-10 rounded-lg bg-[#121A1F] border border-[#1E2A31] flex items-center justify-center text-slate-300">
+            <Plus className="w-5 h-5" />
+          </div>
+          <div className="text-sm font-medium text-white">Agregar otra cuenta</div>
+          <div className="text-xs text-slate-500">Sin límite de cuentas</div>
+        </button>
       </div>
 
       {tokenModalAcc && (

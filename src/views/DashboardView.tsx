@@ -1,5 +1,17 @@
 import React from 'react';
-import { Send, CalendarClock, CheckCircle2, Target, UsersRound, Flag } from 'lucide-react';
+import {
+  Send,
+  CalendarClock,
+  CheckCircle2,
+  Circle,
+  ArrowRight,
+  Target,
+  UsersRound,
+  Flag,
+  Users,
+  Cpu,
+  Zap,
+} from 'lucide-react';
 import type { AppSnapshot } from '../services/bridge';
 import type { NavTabId } from '../core/types';
 
@@ -39,6 +51,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ snapshot, onNaviga
     };
   });
   const maxDay = Math.max(1, ...days.map((d) => d.count));
+
+  const hasConnectedAccount = snapshot.accounts.some((a) => a.status === 'connected');
+  const hasDestinations = snapshot.destinations.length > 0;
+  const hasLaunchedCampaign = succeeded > 0 || snapshot.campaigns.length > 0;
+  const hasAiConfigured = Boolean(snapshot.aiConfig.apiKey.trim());
+  const pendingSchedules = snapshot.scheduledJobs.filter((j) => j.status === 'pending').length;
 
   return (
     <div className="space-y-6">
@@ -136,44 +154,154 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ snapshot, onNaviga
           </div>
         </div>
 
-        <div className="bg-[#121A1F] border border-[#1E2A31] rounded-xl p-5 space-y-3">
-          <div className="flex items-center justify-between">
-            <h2 className="text-base font-semibold text-white">Actividad reciente</h2>
+        <div className="space-y-4">
+          <div className="bg-[#121A1F] border border-[#1E2A31] rounded-xl p-5 space-y-3">
+            <div className="text-xs uppercase tracking-wider text-slate-500 font-semibold">
+              Primeros pasos
+            </div>
             <button
               type="button"
-              onClick={() => onNavigate('activity')}
-              className="text-xs text-emerald-400 hover:underline"
+              onClick={() => onNavigate('accounts')}
+              className={`w-full flex items-center justify-between gap-3 p-3 rounded-lg border text-left transition-colors ${
+                hasConnectedAccount
+                  ? 'bg-[#0B1114] border-[#1E2A31] opacity-75'
+                  : 'bg-[#0B1114] border-emerald-500/50 hover:border-emerald-400'
+              }`}
             >
-              Ver todo
+              <div className="flex items-center gap-2.5">
+                {hasConnectedAccount ? (
+                  <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                ) : (
+                  <Circle className="w-4 h-4 text-emerald-400 shrink-0" />
+                )}
+                <div>
+                  <div className="text-xs font-semibold text-white">Conecta tu Facebook</div>
+                  <div className="text-[11px] text-slate-400">Agrega una o varias cuentas</div>
+                </div>
+              </div>
+              <ArrowRight className="w-4 h-4 text-emerald-400 shrink-0" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onNavigate('groups')}
+              className="w-full flex items-center justify-between gap-3 p-3 rounded-lg border border-[#1E2A31] bg-[#0B1114] hover:border-slate-600 text-left transition-colors"
+            >
+              <div className="flex items-center gap-2.5">
+                {hasDestinations ? (
+                  <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                ) : (
+                  <Circle className="w-4 h-4 text-slate-500 shrink-0" />
+                )}
+                <div>
+                  <div className="text-xs font-semibold text-white">Importa tus grupos</div>
+                  <div className="text-[11px] text-slate-400">Un clic y listo</div>
+                </div>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onNavigate('compose')}
+              className="w-full flex items-center justify-between gap-3 p-3 rounded-lg border border-[#1E2A31] bg-[#0B1114] hover:border-slate-600 text-left transition-colors"
+            >
+              <div className="flex items-center gap-2.5">
+                {hasLaunchedCampaign ? (
+                  <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                ) : (
+                  <Circle className="w-4 h-4 text-slate-500 shrink-0" />
+                )}
+                <div>
+                  <div className="text-xs font-semibold text-white">Lanza tu primera campaña</div>
+                  <div className="text-[11px] text-slate-400">Redacta y publica</div>
+                </div>
+              </div>
             </button>
           </div>
-          {snapshot.activityLogs.length === 0 ? (
-            <p className="text-sm text-slate-500 py-8 text-center">
-              Aún no hay eventos registrados.
-            </p>
-          ) : (
-            <ul className="space-y-2">
-              {snapshot.activityLogs.slice(0, 5).map((log) => (
-                <li
-                  key={log.id}
-                  className="text-xs bg-[#0B1114] border border-[#1E2A31] rounded-lg p-2.5 flex justify-between gap-2"
-                >
-                  <span className="text-slate-300 truncate">{log.message}</span>
-                  <span
-                    className={`shrink-0 font-medium ${
-                      log.status === 'success'
-                        ? 'text-emerald-400'
-                        : log.status === 'error'
-                          ? 'text-red-400'
-                          : 'text-slate-400'
-                    }`}
+
+          <div className="bg-[#121A1F] border border-[#1E2A31] rounded-xl p-5 space-y-3">
+            <div className="text-xs uppercase tracking-wider text-slate-500 font-semibold">
+              Estado del sistema
+            </div>
+            <div className="space-y-2.5 text-xs">
+              <div className="flex items-center justify-between">
+                <span className="flex items-center gap-2 text-slate-200">
+                  <Users className="w-3.5 h-3.5 text-slate-400" />
+                  Cuentas de Facebook
+                </span>
+                <span className={hasConnectedAccount ? 'text-emerald-400' : 'text-slate-400'}>
+                  • {hasConnectedAccount ? `${snapshot.accounts.filter((a) => a.status === 'connected').length} conectada(s)` : 'Sin conectar'}
+                </span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="flex items-center gap-2 text-slate-200">
+                  <Cpu className="w-3.5 h-3.5 text-slate-400" />
+                  Inteligencia IA
+                </span>
+                <span className={hasAiConfigured ? 'text-emerald-400' : 'text-slate-400'}>
+                  • {hasAiConfigured ? snapshot.aiConfig.provider : 'Sin configurar'}
+                </span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="flex items-center gap-2 text-slate-200">
+                  <Zap className="w-3.5 h-3.5 text-slate-400" />
+                  Modo viral
+                </span>
+                <span className={snapshot.viralConfig.active ? 'text-emerald-400' : 'text-slate-400'}>
+                  • {snapshot.viralConfig.active ? 'Activo' : 'Apagado'}
+                </span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="flex items-center gap-2 text-slate-200">
+                  <CalendarClock className="w-3.5 h-3.5 text-slate-400" />
+                  Programadas
+                </span>
+                <span className={pendingSchedules > 0 ? 'text-emerald-400' : 'text-slate-400'}>
+                  • {pendingSchedules > 0 ? `${pendingSchedules} pendiente(s)` : 'Ninguna'}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div className="bg-[#121A1F] border border-[#1E2A31] rounded-xl p-5 space-y-3">
+            <div className="flex items-center justify-between">
+              <h2 className="text-base font-semibold text-white">Actividad reciente</h2>
+              <button
+                type="button"
+                onClick={() => onNavigate('activity')}
+                className="text-xs text-emerald-400 hover:underline"
+              >
+                Ver todo
+              </button>
+            </div>
+            {snapshot.activityLogs.length === 0 ? (
+              <p className="text-sm text-slate-500 py-4 text-center">
+                Aún no hay eventos registrados.
+              </p>
+            ) : (
+              <ul className="space-y-2">
+                {snapshot.activityLogs.slice(0, 5).map((log) => (
+                  <li
+                    key={log.id}
+                    className="text-xs bg-[#0B1114] border border-[#1E2A31] rounded-lg p-2.5 flex justify-between gap-2"
                   >
-                    {log.status}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
+                    <span className="text-slate-300 truncate">{log.message}</span>
+                    <span
+                      className={`shrink-0 font-medium ${
+                        log.status === 'success'
+                          ? 'text-emerald-400'
+                          : log.status === 'error'
+                            ? 'text-red-400'
+                            : 'text-slate-400'
+                      }`}
+                    >
+                      {log.status}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
         </div>
       </div>
     </div>
