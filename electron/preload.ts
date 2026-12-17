@@ -48,6 +48,13 @@ contextBridge.exposeInMainWorld('fbgruposApi', {
   shell: {
     openExternal: (url: string) => invoke('shell:openExternal', url),
   },
+  fb: {
+    openBrowser: (accountId: string, targetUrl?: string) =>
+      invoke('fb:openBrowser', accountId, targetUrl),
+    getCurrentDestination: (accountId: string) =>
+      invoke('fb:getCurrentDestination', accountId),
+    closeBrowser: (accountId: string) => invoke('fb:closeBrowser', accountId),
+  },
   on: (channel: string, cb: (...args: unknown[]) => void) => {
     const listener = (_event: Electron.IpcRendererEvent, ...args: unknown[]) => cb(...args);
     ipcRenderer.on(channel, listener);

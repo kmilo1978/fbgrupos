@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Plus, Trash2, Send, Upload, Square, Play } from 'lucide-react';
+import { Plus, Trash2, Send, Upload, Square, Play, Search, Globe, Download } from 'lucide-react';
 import type { AppSnapshot } from '../services/bridge';
 import { bridge } from '../services/bridge';
 import type { DestinationKind, MediaItem, NavTabId } from '../core/types';
@@ -20,6 +20,8 @@ export const DestinationsView: React.FC<DestinationsViewProps> = ({
   const [name, setName] = useState('');
   const [url, setUrl] = useState('');
   const [memberCount, setMemberCount] = useState('');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [fbFeedback, setFbFeedback] = useState<string | null>(null);
   const [viralCaption, setViralCaption] = useState(snapshot.viralConfig.caption);
   const [viralInterval, setViralInterval] = useState(snapshot.viralConfig.intervalMinutes);
   const [viralImages, setViralImages] = useState<MediaItem[]>(snapshot.viralConfig.images);
@@ -92,6 +94,76 @@ export const DestinationsView: React.FC<DestinationsViewProps> = ({
             Vaciar lista
           </button>
         )}
+      </div>
+
+      <div className="bg-[#121A1F] border border-[#1E2A31] rounded-xl p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="text-xs font-semibold text-white flex items-center gap-1.5">
+            <Globe className="w-4 h-4 text-emerald-400" />
+            Buscar y capturar directo desde Facebook
+          </div>
+          {fbFeedback && <span className="text-xs text-emerald-400">{fbFeedback}</span>}
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <div className="relative flex-1 min-w-[220px]">
+            <Search className="w-4 h-4 text-slate-500 absolute left-3 top-2.5" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder={
+                kind === 'group'
+                  ? 'Buscar grupo en Facebook (ej. ventas Medellín)…'
+                  : 'Buscar fanpage o página en Facebook…'
+              }
+              className="w-full bg-[#0B1114] border border-[#1E2A31] rounded-lg pl-9 pr-3 py-2 text-xs text-slate-100"
+            />
+          </div>
+          <button
+            type="button"
+            onClick={async () => {
+              const q = encodeURIComponent(searchQuery.trim());
+              const target = q
+                ? kind === 'group'
+                  ? `https://www.facebook.com/search/groups/?q=${q}`
+                  : `https://www.facebook.com/search/pages/?q=${q}`
+                : kind === 'group'
+                  ? 'https://www.facebook.com/groups/joins/'
+                  : 'https://www.facebook.com/pages/?category=your_pages';
+              await bridge.fb.openBrowser(snapshot.activeAccountId, target);
+              setFbFeedback('Ventana de Facebook abierta. Navega al destino y pulsa "Capturar página abierta".');
+            }}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#0B1114] hover:bg-slate-800 border border-[#1E2A31] text-xs text-slate-200"
+          >
+            <Globe className="w-3.5 h-3.5 text-emerald-400" />
+            {searchQuery.trim() ? 'Buscar en Facebook' : 'Entrar a Facebook'}
+          </button>
+          <button
+            type="button"
+            onClick={async () => {
+              const res = await bridge.fb.getCurrentDestination(snapshot.activeAccountId);
+              if (!res.ok || !res.url) {
+                setFbFeedback(res.error ?? 'Abre Facebook primero.');
+                return;
+              }
+              await bridge.data.saveDestination({
+                id: crypto.randomUUID(),
+                accountId: snapshot.activeAccountId,
+                kind,
+                name: res.title || (kind === 'group' ? 'Grupo capturado' : 'Fanpage capturada'),
+                url: res.url,
+                selected: true,
+                createdAt: Date.now(),
+              });
+              setFbFeedback(`Agregado: ${res.title || res.url}`);
+              await onRefresh();
+            }}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-emerald-500 text-slate-950 text-xs font-semibold"
+          >
+            <Download className="w-3.5 h-3.5" />
+            Capturar {kind === 'group' ? 'grupo abierto' : 'página abierta'}
+          </button>
+        </div>
       </div>
 
       <form

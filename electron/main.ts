@@ -11,6 +11,7 @@ import type { Account, ActivityLog, AiConfig, AppSettings, Campaign, Destination
 let mainWindow: BrowserWindow | null = null;
 let store: SqliteStore;
 let engine: JobEngine;
+const fbWindows = new Map<string, BrowserWindow>();
 
 function broadcast(channel: string, payload?: unknown): void {
   if (mainWindow && !mainWindow.isDestroyed()) {
@@ -206,6 +207,60 @@ function registerIpc(): void {
       return shell.openExternal(url);
     }
     return Promise.resolve();
+  });
+
+  ipcMain.handle('fb:openBrowser', async (_e, accountId: string, targetUrl?: string) => {
+    const safeUrl =
+      targetUrl && (targetUrl.startsWith('https://') || targetUrl.startsWith('http://'))
+        ? targetUrl
+        : 'https://www.facebook.com/';
+
+    let win = fbWindows.get(accountId);
+    if (!win || win.isDestroyed()) {
+      win = new BrowserWindow({
+        width: 1180,
+        height: 820,
+        title: `Facebook — ${accountId}`,
+        webPreferences: {
+          partition: `persist:fb_${accountId}`,
+          contextIsolation: true,
+          nodeIntegration: false,
+        },
+      });
+      win.on('closed', () => {
+        fbWindows.delete(accountId);
+      });
+      fbWindows.set(accountId, win);
+    }
+    win.show();
+    win.focus();
+    await win.loadURL(safeUrl);
+
+    const acc = store.listAccounts().find((a) => a.id === accountId);
+    if (acc && acc.status !== 'connected') {
+      store.upsertAccount({ ...acc, status: 'connected' });
+      broadcast('data:changed');
+    }
+    return { ok: true };
+  });
+
+  ipcMain.handle('fb:getCurrentDestination', (_e, accountId: string) => {
+    const win = fbWindows.get(accountId);
+    if (!win || win.isDestroyed()) {
+      return { ok: false, error: 'Primero abre Facebook para esta cuenta.' };
+    }
+    const url = win.webContents.getURL();
+    const title = win.getTitle().replace(/\s*\|\s*Facebook.*$/i, '').trim();
+    return { ok: true, url, title };
+  });
+
+  ipcMain.handle('fb:closeBrowser', (_e, accountId: string) => {
+    const win = fbWindows.get(accountId);
+    if (win && !win.isDestroyed()) {
+      win.close();
+    }
+    fbWindows.delete(accountId);
+    return { ok: true };
   });
 }
 

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Plus, Trash2, Pencil, CheckCircle2, KeyRound } from 'lucide-react';
+import { Plus, Trash2, Pencil, CheckCircle2, KeyRound, Globe } from 'lucide-react';
 import type { AppSnapshot } from '../services/bridge';
 import { bridge } from '../services/bridge';
 import type { Account } from '../core/types';
@@ -182,20 +182,31 @@ export const AccountsView: React.FC<AccountsViewProps> = ({ snapshot, onRefresh 
               <div className="flex flex-wrap gap-2">
                 <button
                   type="button"
-                  onClick={() => handleMarkAssistedConnected(acc)}
+                  onClick={async () => {
+                    await bridge.fb.openBrowser(acc.id);
+                    await onRefresh();
+                  }}
                   className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-emerald-500 text-slate-950 text-xs font-semibold"
                 >
+                  <Globe className="w-3.5 h-3.5" />
+                  Entrar a Facebook
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleMarkAssistedConnected(acc)}
+                  className="inline-flex items-center justify-center gap-1 px-2.5 py-2 rounded-lg bg-[#0B1114] border border-[#1E2A31] text-xs text-slate-200"
+                  title="Alternar estado asistido"
+                >
                   <CheckCircle2 className="w-3.5 h-3.5" />
-                  {acc.status === 'connected' ? 'Desconectar' : 'Modo asistido'}
                 </button>
                 <button
                   type="button"
                   onClick={() => setTokenModalAcc(acc)}
-                  className="inline-flex items-center gap-1 px-3 py-2 rounded-lg bg-[#0B1114] border border-[#1E2A31] text-xs text-slate-200"
+                  className="inline-flex items-center gap-1 px-2.5 py-2 rounded-lg bg-[#0B1114] border border-[#1E2A31] text-xs text-slate-200"
                   title="Conectar con token oficial de Meta Graph API"
                 >
                   <KeyRound className="w-3.5 h-3.5" />
-                  Graph API
+                  API
                 </button>
               </div>
 

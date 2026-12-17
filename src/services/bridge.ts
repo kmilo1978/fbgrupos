@@ -72,6 +72,13 @@ interface ElectronApi {
   shell: {
     openExternal: (url: string) => Promise<void>;
   };
+  fb: {
+    openBrowser: (accountId: string, targetUrl?: string) => Promise<{ ok: boolean }>;
+    getCurrentDestination: (
+      accountId: string,
+    ) => Promise<{ ok: boolean; url?: string; title?: string; error?: string }>;
+    closeBrowser: (accountId: string) => Promise<{ ok: boolean }>;
+  };
   on: (channel: string, cb: (...args: unknown[]) => void) => () => void;
 }
 
@@ -328,6 +335,17 @@ export const bridge: ElectronApi = window.fbgruposApi ?? {
     openExternal: async (url) => {
       window.open(url, '_blank', 'noopener,noreferrer');
     },
+  },
+  fb: {
+    openBrowser: async (_accountId, targetUrl) => {
+      window.open(targetUrl || 'https://www.facebook.com/', '_blank', 'noopener,noreferrer');
+      return { ok: true };
+    },
+    getCurrentDestination: async () => ({
+      ok: false,
+      error: 'Disponible en la aplicación de escritorio.',
+    }),
+    closeBrowser: async () => ({ ok: true }),
   },
   on: (channel, cb) => {
     if (channel === 'data:changed') {
