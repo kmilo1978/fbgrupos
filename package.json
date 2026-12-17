@@ -45,7 +45,8 @@
       "node_modules/sql.js/dist/sql-wasm.wasm"
     ],
     "win": {
-      "target": "nsis"
+      "target": "nsis",
+      "signAndEditExecutable": false
     }
   }
 }
