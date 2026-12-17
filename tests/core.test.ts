@@ -1,0 +1,202 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { describe, expect, it, vi } from 'vitest';
+import { countSpintaxCombinations, resolveSpintax } from '../src/core/spintax';
+import {
+  deriveModelsUrl,
+  fetchAiModels,
+  generateAiVariant,
+  testAiConnection,
+} from '../src/core/aiClient';
+import {
+  buildGroupSearchAssistUrl,
+  fetchManagedPages,
+  filterDestinationsForGrowth,
+  publishToPageGraphApi,
+} from '../src/core/metaGraph';
+import { SqliteStore } from '../electron/db';
+import { createScheduledJobRecord, JobEngine } from '../electron/jobEngine';
+
+describe('Spintax engine (F-02)', () => {
+  it('resolves nested spintax and preserves emojis/newlines', () => {
+    const template = '{Hola|Buenas} 👋\n{Oferta|Promo}';
+    expect(countSpintaxCombinations(template)).toBe(4);
+    const out = resolveSpintax(template, () => 0);
+    expect(out).toBe('Hola 👋\nOferta');
+  });
+});
+
+describe('SQLite persistence & CRUD (F-06, F-07, F-08, F-14, F-15)', () => {
+  it('persists accounts, destinations, campaigns, logs and settings across reload', async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'fbgrupos-test-'));
+    const dbPath = path.join(tmpDir, 'test.sqlite');
+
+    const store1 = await SqliteStore.create(dbPath);
+    store1.upsertAccount({
+      id: 'acc2',
+      name: 'Tienda Demo',
+      authMode: 'graph_api',
+      status: 'connected',
+      createdAt: 1000,
+    });
+    store1.upsertDestination({
+      id: 'grp1',
+      accountId: 'acc2',
+      kind: 'group',
+      name: 'Grupo Ventas',
+      url: 'https://www.facebook.com/groups/ventas',
+      memberCount: 12000,
+      postsPerDay: 25,
+      selected: true,
+      createdAt: 1000,
+    });
+    store1.upsertCampaign({
+      id: 'camp1',
+      name: 'Black Friday',
+      text: '{Hola|Buenas} oferta',
+      link: 'https://example.com',
+      commentText: '',
+      media: [],
+      destinationKind: 'group',
+      destinationIds: ['grp1'],
+      accountIds: ['acc2'],
+      delaySeconds: 15,
+      parallelAccounts: false,
+      useAi: false,
+      createdAt: 1000,
+      updatedAt: 1000,
+    });
+
+    const store2 = await SqliteStore.create(dbPath);
+    expect(store2.listAccounts().some((a) => a.id === 'acc2')).toBe(true);
+    expect(store2.listDestinations('acc2', 'group')).toHaveLength(1);
+    expect(store2.listCampaigns()[0].name).toBe('Black Friday');
+  });
+});
+
+describe('JobEngine, Scheduler & Viral Mode (F-05, F-10, F-11)', () => {
+  it('executes dry-run queue, ticks due schedules, and rotates viral images', async () => {
+    const store = await SqliteStore.create(null);
+    store.upsertDestination({
+      id: 'p1',
+      accountId: 'default',
+      kind: 'page',
+      name: 'Mi Fanpage',
+      url: 'https://facebook.com/p1',
+      selected: true,
+      createdAt: 1000,
+    });
+
+    const engine = new JobEngine(
+      store,
+      () => {},
+      () => {},
+    );
+
+    const res = await engine.runPublishQueue({
+      text: '{Hola|Saludos} comunidad',
+      destinationIds: ['p1'],
+      accountIds: ['default'],
+      delaySeconds: 1,
+      useAi: false,
+      dryRun: true,
+    });
+    expect(res.ok).toBe(true);
+    expect(store.listActivityLogs().some((l) => l.status === 'success')).toBe(true);
+
+    // Viral rotation
+    engine.startViral({
+      images: [
+        { id: '1', path: 'a.png', name: 'a.png', kind: 'image', sizeBytes: 100 },
+        { id: '2', path: 'b.png', name: 'b.png', kind: 'image', sizeBytes: 100 },
+      ],
+      caption: 'Rotación',
+      commentText: '',
+      pageIds: ['p1'],
+      intervalMinutes: 5,
+    });
+    await engine.runViralCycle();
+    expect(store.getViralConfig().currentImageIndex).toBe(1);
+    engine.stopViral();
+    expect(store.getViralConfig().active).toBe(false);
+
+    // Scheduler tick with daily repeat
+    const dueJob = createScheduledJobRecord(
+      'Diaria',
+      {
+        name: 'Diaria',
+        text: 'Hola',
+        link: '',
+        commentText: '',
+        media: [],
+        destinationKind: 'page',
+        destinationIds: ['p1'],
+        accountIds: ['default'],
+        delaySeconds: 1,
+        parallelAccounts: false,
+        useAi: false,
+      },
+      Date.now() - 1000,
+      true,
+    );
+    store.upsertScheduledJob(dueJob);
+    const tickPromise = engine.tickScheduler(Date.now());
+    // Wait briefly for assisted confirmation prompt, then confirm
+    await new Promise((r) => setTimeout(r, 50));
+    engine.confirmAssistedStep(true);
+    const ran = await tickPromise;
+    expect(ran).toBe(1);
+    const updatedJob = store.listScheduledJobs().find((j) => j.id === dueJob.id)!;
+    expect(updatedJob.status).toBe('pending');
+    expect(updatedJob.runAt).toBeGreaterThan(Date.now());
+  });
+});
+
+describe('AI Client & Meta Graph helpers (F-09, F-12, F-13)', () => {
+  it('derives models URL and handles AI requests', async () => {
+    expect(deriveModelsUrl('https://api.openai.com/v1/chat/completions')).toBe(
+      'https://api.openai.com/v1/models',
+    );
+    const mockFetch = vi.fn(async () =>
+      new Response(JSON.stringify({ data: [{ id: 'gpt-4o-mini' }], choices: [{ message: { content: 'Variante' } }] }), {
+        status: 200,
+      }),
+    ) as unknown as typeof fetch;
+
+    const cfg = {
+      provider: 'OpenAI' as const,
+      endpoint: 'https://api.openai.com/v1/chat/completions',
+      apiKey: 'sk-test',
+      model: 'gpt-4o-mini',
+    };
+    expect((await testAiConnection(cfg, mockFetch)).ok).toBe(true);
+    expect((await fetchAiModels(cfg, mockFetch)).models).toEqual(['gpt-4o-mini']);
+    expect((await generateAiVariant(cfg, 'Hola', mockFetch)).text).toBe('Variante');
+  });
+
+  it('filters growth groups and formats Meta Graph calls', async () => {
+    const groups = [
+      { id: '1', accountId: 'default', kind: 'group' as const, name: 'G1', url: 'u1', memberCount: 1000, postsPerDay: 2, selected: false, createdAt: 1 },
+      { id: '2', accountId: 'default', kind: 'group' as const, name: 'G2', url: 'u2', memberCount: 8000, postsPerDay: 15, selected: false, createdAt: 1 },
+    ];
+    const filtered = filterDestinationsForGrowth(groups, {
+      topic: 'ventas',
+      maxCount: 10,
+      delaySeconds: 30,
+      minMembers: 5000,
+      maxMembers: 0,
+      activeOnly: true,
+    });
+    expect(filtered.map((g) => g.id)).toEqual(['2']);
+    expect(buildGroupSearchAssistUrl('ventas colombia')).toContain('ventas%20colombia');
+
+    const mockGraphFetch = vi.fn(async () =>
+      new Response(JSON.stringify({ data: [{ id: '123', name: 'Page 1' }], id: 'post_1' }), {
+        status: 200,
+      }),
+    ) as unknown as typeof fetch;
+    expect((await fetchManagedPages('tok', mockGraphFetch)).pages).toHaveLength(1);
+    expect((await publishToPageGraphApi('123', 'tok', 'Hola', undefined, mockGraphFetch)).ok).toBe(true);
+  });
+});

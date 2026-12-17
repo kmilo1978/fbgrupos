@@ -1,0 +1,382 @@
+import crypto from 'node:crypto';
+import type { SqliteStore } from './db';
+import { resolveSpintax } from '../src/core/spintax';
+import { generateAiVariant } from '../src/core/aiClient';
+import { publishToPageGraphApi } from '../src/core/metaGraph';
+import type { Account, Campaign, Destination, JobState, ScheduledJob, ViralConfig } from '../src/core/types';
+
+export interface PublishRequest {
+  text: string;
+  link?: string;
+  commentText?: string;
+  destinationIds: string[];
+  accountIds: string[];
+  delaySeconds: number;
+  useAi: boolean;
+  dryRun?: boolean;
+}
+
+export class JobEngine {
+  private store: SqliteStore;
+  private onStateChange: (state: JobState) => void;
+  private onDataChange: () => void;
+  private state: JobState = {
+    status: 'idle',
+    total: 0,
+    completed: 0,
+    succeeded: 0,
+    failed: 0,
+    currentStep: '',
+    awaitingUserConfirmation: null,
+  };
+  private paused = false;
+  private stopped = false;
+  private confirmResolver: ((confirmed: boolean) => void) | null = null;
+  private schedulerTimer: NodeJS.Timeout | null = null;
+  private viralTimer: NodeJS.Timeout | null = null;
+
+  constructor(
+    store: SqliteStore,
+    onStateChange: (state: JobState) => void,
+    onDataChange: () => void,
+  ) {
+    this.store = store;
+    this.onStateChange = onStateChange;
+    this.onDataChange = onDataChange;
+  }
+
+  getState(): JobState {
+    return { ...this.state };
+  }
+
+  startTimers(): void {
+    if (!this.schedulerTimer) {
+      this.schedulerTimer = setInterval(() => {
+        void this.tickScheduler();
+      }, 15_000);
+    }
+    const viral = this.store.getViralConfig();
+    if (viral.active) {
+      this.armViral(false);
+    }
+  }
+
+  stopTimers(): void {
+    if (this.schedulerTimer) clearInterval(this.schedulerTimer);
+    if (this.viralTimer) clearTimeout(this.viralTimer);
+    this.schedulerTimer = null;
+    this.viralTimer = null;
+  }
+
+  private emitState(patch: Partial<JobState>): void {
+    this.state = { ...this.state, ...patch };
+    this.onStateChange(this.getState());
+  }
+
+  pause(): void {
+    this.paused = true;
+    this.emitState({ status: 'paused', currentStep: 'Cola en pausa' });
+  }
+
+  resume(): void {
+    this.paused = false;
+    this.emitState({ status: 'running', currentStep: 'Reanudando cola…' });
+  }
+
+  stop(): void {
+    this.stopped = true;
+    this.paused = false;
+    if (this.confirmResolver) {
+      this.confirmResolver(false);
+      this.confirmResolver = null;
+    }
+    this.emitState({
+      status: 'stopped',
+      currentStep: 'Detenido por el usuario',
+      awaitingUserConfirmation: null,
+    });
+  }
+
+  confirmAssistedStep(confirmed: boolean): void {
+    if (this.confirmResolver) {
+      const res = this.confirmResolver;
+      this.confirmResolver = null;
+      this.emitState({ awaitingUserConfirmation: null });
+      res(confirmed);
+    }
+  }
+
+  private async waitWhilePaused(): Promise<void> {
+    while (this.paused && !this.stopped) {
+      await new Promise((r) => setTimeout(r, 250));
+    }
+  }
+
+  private async sleepInterruptible(ms: number): Promise<void> {
+    const step = 250;
+    let elapsed = 0;
+    while (elapsed < ms && !this.stopped) {
+      await this.waitWhilePaused();
+      await new Promise((r) => setTimeout(r, Math.min(step, ms - elapsed)));
+      elapsed += step;
+    }
+  }
+
+  async runPublishQueue(req: PublishRequest): Promise<{ ok: boolean; error?: string }> {
+    if (this.state.status === 'running') {
+      return { ok: false, error: 'Ya hay una cola en ejecución.' };
+    }
+
+    const allDestinations = this.store.listDestinations();
+    const targets = allDestinations.filter((d) => req.destinationIds.includes(d.id));
+    if (targets.length === 0) {
+      return { ok: false, error: 'Selecciona al menos un destino.' };
+    }
+
+    const accounts = this.store.listAccounts();
+    const activeAccounts = accounts.filter((a) => req.accountIds.includes(a.id));
+    const fallbackAccount: Account = activeAccounts[0] ?? accounts[0];
+
+    this.paused = false;
+    this.stopped = false;
+    this.emitState({
+      status: 'running',
+      total: targets.length,
+      completed: 0,
+      succeeded: 0,
+      failed: 0,
+      currentStep: 'Iniciando cola de publicación…',
+      awaitingUserConfirmation: null,
+    });
+
+    const aiConfig = this.store.getSetting('aiConfig', {
+      provider: 'OpenAI' as const,
+      endpoint: 'https://api.openai.com/v1/chat/completions',
+      apiKey: '',
+      model: 'gpt-4o-mini',
+    });
+
+    for (let i = 0; i < targets.length; i += 1) {
+      if (this.stopped) break;
+      await this.waitWhilePaused();
+      if (this.stopped) break;
+
+      const dest: Destination = targets[i];
+      const acc = accounts.find((a) => a.id === dest.accountId) ?? fallbackAccount;
+
+      let text = resolveSpintax(req.text);
+      if (req.useAi && aiConfig.apiKey) {
+        this.emitState({ currentStep: `Generando variación IA para ${dest.name}…` });
+        const aiRes = await generateAiVariant(aiConfig, text);
+        if (aiRes.ok) {
+          text = aiRes.text;
+        } else {
+          this.log('publish', 'warn', dest.name, acc?.name, `IA falló (${aiRes.error}); se usó texto original.`);
+        }
+      }
+
+      this.emitState({ currentStep: `Procesando ${dest.name} (${i + 1}/${targets.length})…` });
+
+      let ok = false;
+      let detail = '';
+
+      if (req.dryRun) {
+        ok = true;
+        detail = 'Simulación (modo prueba) completada.';
+      } else if (dest.kind === 'page' && acc?.authMode === 'graph_api' && acc.pageAccessToken) {
+        const res = await publishToPageGraphApi(
+          dest.externalId || dest.id,
+          acc.pageAccessToken,
+          text,
+          req.link,
+        );
+        ok = res.ok;
+        detail = res.ok ? `Publicado en Fanpage vía Graph API (ID: ${res.postId})` : (res.error ?? 'Error Graph API');
+      } else {
+        // Assisted flow: wait for explicit user confirmation instead of unauthorized DOM automation
+        this.emitState({
+          currentStep: `Esperando confirmación asistida para ${dest.name}`,
+          awaitingUserConfirmation: {
+            destinationId: dest.id,
+            destinationName: dest.name,
+            url: dest.url,
+            resolvedText: text,
+          },
+        });
+        ok = await new Promise<boolean>((resolve) => {
+          this.confirmResolver = resolve;
+        });
+        detail = ok
+          ? 'Publicación confirmada por el usuario (flujo asistido).'
+          : 'Omitida o cancelada en flujo asistido.';
+      }
+
+      this.log(
+        'publish',
+        ok ? 'success' : 'error',
+        dest.name,
+        acc?.name,
+        detail,
+      );
+
+      this.emitState({
+        completed: i + 1,
+        succeeded: this.state.succeeded + (ok ? 1 : 0),
+        failed: this.state.failed + (ok ? 0 : 1),
+      });
+
+      if (i < targets.length - 1 && !this.stopped) {
+        const delayMs = Math.max(1, req.delaySeconds) * 1000;
+        this.emitState({ currentStep: `Esperando ${req.delaySeconds}s antes del siguiente destino…` });
+        await this.sleepInterruptible(delayMs);
+      }
+    }
+
+    this.emitState({
+      status: this.stopped ? 'stopped' : 'idle',
+      currentStep: this.stopped ? 'Cola detenida' : 'Cola finalizada',
+      awaitingUserConfirmation: null,
+    });
+    this.onDataChange();
+    return { ok: true };
+  }
+
+  async tickScheduler(now: number = Date.now()): Promise<number> {
+    const jobs = this.store.listScheduledJobs();
+    let executed = 0;
+    for (const job of jobs) {
+      if (job.status !== 'pending') continue;
+      if (job.runAt <= now) {
+        executed += 1;
+        this.store.upsertScheduledJob({ ...job, status: 'running' });
+        this.log('schedule', 'info', undefined, undefined, `Ejecutando programación: ${job.title}`);
+        this.onDataChange();
+
+        if (this.state.status !== 'running') {
+          await this.runPublishQueue({
+            text: job.payload.text,
+            link: job.payload.link,
+            commentText: job.payload.commentText,
+            destinationIds: job.payload.destinationIds,
+            accountIds: job.payload.accountIds,
+            delaySeconds: job.payload.delaySeconds,
+            useAi: job.payload.useAi,
+          });
+        }
+
+        if (job.repeatDaily) {
+          const nextRun = job.runAt + 24 * 60 * 60 * 1000;
+          this.store.upsertScheduledJob({ ...job, status: 'pending', runAt: nextRun });
+        } else {
+          this.store.upsertScheduledJob({ ...job, status: 'completed' });
+        }
+        this.onDataChange();
+      }
+    }
+    return executed;
+  }
+
+  startViral(config: Omit<ViralConfig, 'id' | 'active' | 'currentImageIndex' | 'nextRunAt'>): ViralConfig {
+    const next: ViralConfig = {
+      id: 'default',
+      active: true,
+      images: config.images,
+      caption: config.caption,
+      commentText: config.commentText,
+      pageIds: config.pageIds,
+      intervalMinutes: Math.max(1, config.intervalMinutes),
+      currentImageIndex: 0,
+      nextRunAt: Date.now() + Math.max(1, config.intervalMinutes) * 60_000,
+    };
+    this.store.saveViralConfig(next);
+    this.log('viral', 'info', undefined, undefined, `Modo viral iniciado (cada ${next.intervalMinutes} min).`);
+    this.armViral(true);
+    this.onDataChange();
+    return next;
+  }
+
+  stopViral(): ViralConfig {
+    const current = this.store.getViralConfig();
+    const updated: ViralConfig = { ...current, active: false, nextRunAt: null };
+    this.store.saveViralConfig(updated);
+    if (this.viralTimer) {
+      clearTimeout(this.viralTimer);
+      this.viralTimer = null;
+    }
+    this.log('viral', 'info', undefined, undefined, 'Modo viral detenido.');
+    this.onDataChange();
+    return updated;
+  }
+
+  private armViral(immediate: boolean): void {
+    if (this.viralTimer) clearTimeout(this.viralTimer);
+    const current = this.store.getViralConfig();
+    if (!current.active || current.images.length === 0 || current.pageIds.length === 0) return;
+    const delayMs = immediate ? 1500 : Math.max(1, current.intervalMinutes) * 60_000;
+    this.viralTimer = setTimeout(() => {
+      void this.runViralCycle();
+    }, delayMs);
+  }
+
+  async runViralCycle(): Promise<void> {
+    const current = this.store.getViralConfig();
+    if (!current.active || current.images.length === 0) return;
+    const idx = current.currentImageIndex % current.images.length;
+    const image = current.images[idx];
+
+    this.log(
+      'viral',
+      'info',
+      undefined,
+      undefined,
+      `Ciclo viral: imagen ${idx + 1}/${current.images.length} (${image.name}) → ${current.pageIds.length} página(s).`,
+    );
+
+    const nextIdx = (idx + 1) % current.images.length;
+    const updated: ViralConfig = {
+      ...current,
+      currentImageIndex: nextIdx,
+      nextRunAt: Date.now() + Math.max(1, current.intervalMinutes) * 60_000,
+    };
+    this.store.saveViralConfig(updated);
+    this.onDataChange();
+    this.armViral(false);
+  }
+
+  private log(
+    kind: 'publish' | 'viral' | 'growth' | 'schedule' | 'system',
+    status: 'success' | 'error' | 'info' | 'warn',
+    destinationName: string | undefined,
+    accountName: string | undefined,
+    message: string,
+  ): void {
+    this.store.appendActivityLog({
+      id: crypto.randomUUID(),
+      kind,
+      status,
+      destinationName,
+      accountName,
+      message,
+      createdAt: Date.now(),
+    });
+  }
+}
+
+export function createScheduledJobRecord(
+  title: string,
+  payload: Omit<Campaign, 'id' | 'createdAt' | 'updatedAt'>,
+  runAt: number,
+  repeatDaily: boolean,
+  campaignId?: string | null,
+): ScheduledJob {
+  return {
+    id: crypto.randomUUID(),
+    campaignId: campaignId ?? null,
+    title,
+    payload,
+    runAt,
+    repeatDaily,
+    status: 'pending',
+    createdAt: Date.now(),
+  };
+}

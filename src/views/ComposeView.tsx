@@ -1,0 +1,537 @@
+import React, { useMemo, useState } from 'react';
+import {
+  Send,
+  CalendarClock,
+  Save,
+  Upload,
+  Trash2,
+  Pause,
+  Play,
+  Square,
+  ExternalLink,
+  Check,
+  X,
+} from 'lucide-react';
+import type { AppSnapshot } from '../services/bridge';
+import { bridge } from '../services/bridge';
+import type { Campaign, DestinationKind, JobState, MediaItem, NavTabId } from '../core/types';
+import { countSpintaxCombinations, resolveSpintax } from '../core/spintax';
+
+interface ComposeViewProps {
+  snapshot: AppSnapshot;
+  jobState: JobState;
+  initialCampaign?: Campaign | null;
+  onNavigate: (tab: NavTabId) => void;
+  onRefresh: () => Promise<void>;
+}
+
+export const ComposeView: React.FC<ComposeViewProps> = ({
+  snapshot,
+  jobState,
+  initialCampaign,
+  onNavigate,
+  onRefresh,
+}) => {
+  const [text, setText] = useState(initialCampaign?.text ?? '');
+  const [link, setLink] = useState(initialCampaign?.link ?? '');
+  const [commentText, setCommentText] = useState(initialCampaign?.commentText ?? '');
+  const [media, setMedia] = useState<MediaItem[]>(initialCampaign?.media ?? []);
+  const [destKind, setDestKind] = useState<DestinationKind>(
+    initialCampaign?.destinationKind ?? 'group',
+  );
+  const [selectedDestIds, setSelectedDestIds] = useState<string[]>(
+    initialCampaign?.destinationIds ??
+      snapshot.destinations.filter((d) => d.selected).map((d) => d.id),
+  );
+  const [selectedAccountIds, setSelectedAccountIds] = useState<string[]>(
+    initialCampaign?.accountIds.length
+      ? initialCampaign.accountIds
+      : [snapshot.activeAccountId],
+  );
+  const [delaySeconds, setDelaySeconds] = useState(initialCampaign?.delaySeconds ?? 60);
+  const [useAi, setUseAi] = useState(initialCampaign?.useAi ?? false);
+  const [dryRun, setDryRun] = useState(true);
+  const [feedback, setFeedback] = useState<string | null>(null);
+  const [scheduleModalOpen, setScheduleModalOpen] = useState(false);
+  const [scheduleAt, setScheduleAt] = useState(() => {
+    const d = new Date(Date.now() + 3_600_000);
+    return d.toISOString().slice(0, 16);
+  });
+  const [repeatDaily, setRepeatDaily] = useState(false);
+
+  const visibleDestinations = useMemo(
+    () => snapshot.destinations.filter((d) => d.kind === destKind),
+    [snapshot.destinations, destKind],
+  );
+
+  const previewText = useMemo(() => resolveSpintax(text, () => 0.1), [text]);
+  const spintaxCount = useMemo(() => countSpintaxCombinations(text), [text]);
+
+  const toggleDest = (id: string) => {
+    setSelectedDestIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
+    );
+  };
+
+  const toggleAccount = (id: string) => {
+    setSelectedAccountIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
+    );
+  };
+
+  const handlePickMedia = async () => {
+    const picked = await bridge.files.pickMedia();
+    if (picked.length > 0) {
+      setMedia((prev) => [...prev, ...picked]);
+    }
+  };
+
+  const handleImproveAi = async () => {
+    if (!text.trim()) return;
+    setFeedback('Generando variación con IA…');
+    const res = await bridge.ai.variant(snapshot.aiConfig, text);
+    if (res.ok) {
+      setText(res.text);
+      setFeedback('Texto mejorado con IA.');
+    } else {
+      setFeedback(`IA: ${res.error ?? 'No disponible'}`);
+    }
+  };
+
+  const handleSaveCampaign = async () => {
+    const name = window.prompt('Nombre de la campaña:', initialCampaign?.name ?? 'Nueva campaña');
+    if (!name?.trim()) return;
+    const now = Date.now();
+    await bridge.data.saveCampaign({
+      id: crypto.randomUUID(),
+      name: name.trim(),
+      text,
+      link,
+      commentText,
+      media,
+      destinationKind: destKind,
+      destinationIds: selectedDestIds,
+      accountIds: selectedAccountIds,
+      delaySeconds,
+      parallelAccounts: false,
+      useAi,
+      createdAt: now,
+      updatedAt: now,
+    });
+    await onRefresh();
+    setFeedback(`Campaña "${name.trim()}" guardada.`);
+  };
+
+  const handleLaunch = async () => {
+    setFeedback(null);
+    const res = await bridge.jobs.start({
+      text,
+      link,
+      commentText,
+      destinationIds: selectedDestIds,
+      accountIds: selectedAccountIds,
+      delaySeconds,
+      useAi,
+      dryRun,
+    });
+    if (!res.ok && res.error) {
+      setFeedback(res.error);
+    }
+    await onRefresh();
+  };
+
+  const handleConfirmSchedule = async () => {
+    const runAt = new Date(scheduleAt).getTime();
+    if (Number.isNaN(runAt) || runAt <= Date.now()) {
+      setFeedback('Elige una fecha y hora futura.');
+      return;
+    }
+    await bridge.data.saveSchedule({
+      id: crypto.randomUUID(),
+      campaignId: initialCampaign?.id ?? null,
+      title: text.slice(0, 40) || 'Publicación programada',
+      payload: {
+        name: 'Programada',
+        text,
+        link,
+        commentText,
+        media,
+        destinationKind: destKind,
+        destinationIds: selectedDestIds,
+        accountIds: selectedAccountIds,
+        delaySeconds,
+        parallelAccounts: false,
+        useAi,
+      },
+      runAt,
+      repeatDaily,
+      status: 'pending',
+      createdAt: Date.now(),
+    });
+    setScheduleModalOpen(false);
+    await onRefresh();
+    setFeedback('Publicación programada correctamente.');
+  };
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-semibold text-white">Nueva publicación</h1>
+          <p className="text-sm text-slate-400">
+            Redacta una vez y publica en tus destinos seleccionados.
+          </p>
+        </div>
+        <div className="inline-flex rounded-lg bg-[#121A1F] border border-[#1E2A31] p-1">
+          <button
+            type="button"
+            onClick={() => setDestKind('group')}
+            className={`px-3 py-1.5 rounded-md text-xs font-medium ${
+              destKind === 'group' ? 'bg-emerald-500 text-slate-950' : 'text-slate-300'
+            }`}
+          >
+            Grupos
+          </button>
+          <button
+            type="button"
+            onClick={() => setDestKind('page')}
+            className={`px-3 py-1.5 rounded-md text-xs font-medium ${
+              destKind === 'page' ? 'bg-emerald-500 text-slate-950' : 'text-slate-300'
+            }`}
+          >
+            Fanpages
+          </button>
+        </div>
+      </div>
+
+      {feedback && (
+        <div className="bg-[#121A1F] border border-emerald-500/40 text-emerald-300 text-sm px-4 py-2.5 rounded-lg">
+          {feedback}
+        </div>
+      )}
+
+      {jobState.awaitingUserConfirmation && (
+        <div className="bg-amber-950/40 border border-amber-500/50 rounded-xl p-4 space-y-3">
+          <div className="text-sm font-semibold text-amber-300">
+            Confirmación asistida: {jobState.awaitingUserConfirmation.destinationName}
+          </div>
+          <p className="text-xs text-slate-300 whitespace-pre-wrap bg-[#0B1114] p-3 rounded-lg border border-[#1E2A31]">
+            {jobState.awaitingUserConfirmation.resolvedText}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() =>
+                void bridge.shell.openExternal(jobState.awaitingUserConfirmation!.url)
+              }
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#121A1F] border border-[#1E2A31] text-xs text-slate-200"
+            >
+              <ExternalLink className="w-3.5 h-3.5" />
+              Abrir destino en navegador
+            </button>
+            <button
+              type="button"
+              onClick={() => void bridge.jobs.confirmAssisted(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500 text-slate-950 text-xs font-semibold"
+            >
+              <Check className="w-3.5 h-3.5" />
+              Confirmar publicado
+            </button>
+            <button
+              type="button"
+              onClick={() => void bridge.jobs.confirmAssisted(false)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-500/20 text-red-300 text-xs"
+            >
+              <X className="w-3.5 h-3.5" />
+              Omitir
+            </button>
+          </div>
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+        <div className="lg:col-span-2 space-y-4">
+          <div className="bg-[#121A1F] border border-[#1E2A31] rounded-xl p-4 space-y-3">
+            <div className="flex items-center justify-between text-xs text-slate-400">
+              <span className="uppercase tracking-wider font-semibold">Mensaje</span>
+              <span>
+                {text.length} caracteres · {spintaxCount} variante(s) Spintax
+              </span>
+            </div>
+            <textarea
+              rows={6}
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              placeholder="Escribe aquí tu publicación… Usa {Hola|Buenas|Qué tal} para spintax."
+              className="w-full bg-[#0B1114] border border-[#1E2A31] rounded-lg p-3 text-sm text-slate-100 focus:outline-none focus:border-emerald-500"
+            />
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={handleImproveAi}
+                className="px-3 py-1.5 rounded-lg bg-[#0B1114] hover:bg-slate-800 border border-[#1E2A31] text-xs text-slate-200"
+              >
+                Mejorar con IA
+              </button>
+              <label className="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={useAi}
+                  onChange={(e) => setUseAi(e.target.checked)}
+                  className="accent-emerald-500"
+                />
+                Variación única con IA por destino
+              </label>
+            </div>
+            <input
+              type="url"
+              value={link}
+              onChange={(e) => setLink(e.target.value)}
+              placeholder="Enlace (opcional)"
+              className="w-full bg-[#0B1114] border border-[#1E2A31] rounded-lg px-3 py-2 text-sm text-slate-100 focus:outline-none focus:border-emerald-500"
+            />
+            <input
+              type="text"
+              value={commentText}
+              onChange={(e) => setCommentText(e.target.value)}
+              placeholder="Comentario automático (opcional)"
+              className="w-full bg-[#0B1114] border border-[#1E2A31] rounded-lg px-3 py-2 text-sm text-slate-100 focus:outline-none focus:border-emerald-500"
+            />
+          </div>
+
+          <div className="bg-[#121A1F] border border-[#1E2A31] rounded-xl p-4 space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-xs uppercase tracking-wider font-semibold text-slate-400">
+                Imágenes y videos ({media.length})
+              </span>
+              <button
+                type="button"
+                onClick={handlePickMedia}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0B1114] hover:bg-slate-800 border border-[#1E2A31] text-xs text-slate-200"
+              >
+                <Upload className="w-3.5 h-3.5" />
+                Elegir archivos
+              </button>
+            </div>
+            {media.length === 0 ? (
+              <div className="text-xs text-slate-500 py-4 text-center border border-dashed border-[#1E2A31] rounded-lg">
+                JPG, PNG, GIF, WEBP, MP4, MOV
+              </div>
+            ) : (
+              <ul className="space-y-1.5">
+                {media.map((m) => (
+                  <li
+                    key={m.id}
+                    className="flex items-center justify-between text-xs bg-[#0B1114] border border-[#1E2A31] rounded-lg px-3 py-2"
+                  >
+                    <span className="text-slate-200 truncate">
+                      [{m.kind}] {m.name}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setMedia((prev) => prev.filter((x) => x.id !== m.id))}
+                      className="text-slate-400 hover:text-red-400"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
+
+        <div className="space-y-4">
+          <div className="bg-[#121A1F] border border-[#1E2A31] rounded-xl p-4 space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-xs uppercase tracking-wider font-semibold text-slate-400">
+                Destinos ({selectedDestIds.length})
+              </span>
+              <button
+                type="button"
+                onClick={() => onNavigate(destKind === 'group' ? 'groups' : 'pages')}
+                className="text-xs text-emerald-400 hover:underline"
+              >
+                Administrar
+              </button>
+            </div>
+            {visibleDestinations.length === 0 ? (
+              <p className="text-xs text-slate-500 py-3">
+                No hay {destKind === 'group' ? 'grupos' : 'fanpages'} agregados todavía.
+              </p>
+            ) : (
+              <div className="max-h-40 overflow-y-auto space-y-1.5">
+                {visibleDestinations.map((d) => (
+                  <label
+                    key={d.id}
+                    className="flex items-center gap-2 text-xs text-slate-200 bg-[#0B1114] border border-[#1E2A31] rounded-lg px-2.5 py-2 cursor-pointer"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={selectedDestIds.includes(d.id)}
+                      onChange={() => toggleDest(d.id)}
+                      className="accent-emerald-500"
+                    />
+                    <span className="truncate">{d.name}</span>
+                  </label>
+                ))}
+              </div>
+            )}
+
+            <div className="pt-2 border-t border-[#1E2A31] space-y-1.5">
+              <span className="text-xs font-medium text-slate-400">Cuentas</span>
+              {snapshot.accounts.map((a) => (
+                <label key={a.id} className="flex items-center gap-2 text-xs text-slate-300">
+                  <input
+                    type="checkbox"
+                    checked={selectedAccountIds.includes(a.id)}
+                    onChange={() => toggleAccount(a.id)}
+                    className="accent-emerald-500"
+                  />
+                  <span>{a.name}</span>
+                </label>
+              ))}
+            </div>
+          </div>
+
+          <div className="bg-[#121A1F] border border-[#1E2A31] rounded-xl p-4 space-y-2">
+            <div className="text-xs uppercase tracking-wider font-semibold text-slate-400">
+              Vista previa
+            </div>
+            <div className="text-xs text-slate-200 whitespace-pre-wrap bg-[#0B1114] border border-[#1E2A31] rounded-lg p-3 min-h-[72px]">
+              {previewText || 'Tu mensaje aparecerá aquí…'}
+            </div>
+          </div>
+
+          <div className="bg-[#121A1F] border border-[#1E2A31] rounded-xl p-4 space-y-3">
+            <div className="flex items-center justify-between text-xs text-slate-300">
+              <span>Pausa entre publicaciones (seg)</span>
+              <input
+                type="number"
+                min={5}
+                max={600}
+                value={delaySeconds}
+                onChange={(e) => setDelaySeconds(Number(e.target.value) || 60)}
+                className="w-20 bg-[#0B1114] border border-[#1E2A31] rounded px-2 py-1 text-right font-mono"
+              />
+            </div>
+
+            <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={dryRun}
+                onChange={(e) => setDryRun(e.target.checked)}
+                className="accent-emerald-500"
+              />
+              Modo prueba (simulación sin publicar)
+            </label>
+
+            {jobState.status === 'running' || jobState.status === 'paused' ? (
+              <div className="space-y-2">
+                <div className="text-xs text-slate-300">
+                  {jobState.currentStep} ({jobState.completed}/{jobState.total})
+                </div>
+                <div className="flex gap-2">
+                  {jobState.status === 'paused' ? (
+                    <button
+                      type="button"
+                      onClick={() => void bridge.jobs.resume()}
+                      className="flex-1 inline-flex items-center justify-center gap-1 py-2 rounded-lg bg-emerald-500 text-slate-950 text-xs font-semibold"
+                    >
+                      <Play className="w-3.5 h-3.5" />
+                      Reanudar
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => void bridge.jobs.pause()}
+                      className="flex-1 inline-flex items-center justify-center gap-1 py-2 rounded-lg bg-amber-500 text-slate-950 text-xs font-semibold"
+                    >
+                      <Pause className="w-3.5 h-3.5" />
+                      Pausar
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => void bridge.jobs.stop()}
+                    className="flex-1 inline-flex items-center justify-center gap-1 py-2 rounded-lg bg-red-500/20 text-red-300 text-xs font-semibold"
+                  >
+                    <Square className="w-3.5 h-3.5" />
+                    Detener
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={handleLaunch}
+                disabled={selectedDestIds.length === 0 || !text.trim()}
+                className="w-full inline-flex items-center justify-center gap-2 py-2.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 text-slate-950 text-sm font-semibold transition-colors"
+              >
+                <Send className="w-4 h-4" />
+                Lanzar ahora
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setScheduleModalOpen(true)}
+              className="w-full inline-flex items-center justify-center gap-2 py-2 rounded-lg bg-[#0B1114] hover:bg-slate-800 border border-[#1E2A31] text-slate-200 text-xs font-medium"
+            >
+              <CalendarClock className="w-3.5 h-3.5" />
+              Programar para después
+            </button>
+
+            <button
+              type="button"
+              onClick={handleSaveCampaign}
+              className="w-full inline-flex items-center justify-center gap-2 py-2 rounded-lg bg-[#0B1114] hover:bg-slate-800 border border-[#1E2A31] text-slate-200 text-xs font-medium"
+            >
+              <Save className="w-3.5 h-3.5" />
+              Guardar como campaña
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {scheduleModalOpen && (
+        <div className="fixed inset-0 bg-black/70 flex items-center justify-center p-4 z-50">
+          <div className="bg-[#121A1F] border border-[#1E2A31] rounded-xl p-5 w-full max-w-md space-y-4">
+            <h2 className="text-base font-semibold text-white">Programar publicación</h2>
+            <input
+              type="datetime-local"
+              value={scheduleAt}
+              onChange={(e) => setScheduleAt(e.target.value)}
+              className="w-full bg-[#0B1114] border border-[#1E2A31] rounded-lg px-3 py-2 text-sm text-slate-100"
+            />
+            <label className="flex items-center gap-2 text-xs text-slate-300">
+              <input
+                type="checkbox"
+                checked={repeatDaily}
+                onChange={(e) => setRepeatDaily(e.target.checked)}
+                className="accent-emerald-500"
+              />
+              Repetir cada día a esta misma hora
+            </label>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setScheduleModalOpen(false)}
+                className="px-3 py-2 rounded-lg text-xs text-slate-300 hover:bg-slate-800"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmSchedule}
+                className="px-4 py-2 rounded-lg bg-emerald-500 text-slate-950 text-xs font-semibold"
+              >
+                Guardar programación
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

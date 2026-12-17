@@ -1,0 +1,289 @@
+import React, { useMemo, useState } from 'react';
+import { Plus, Trash2, Send, Upload, Square, Play } from 'lucide-react';
+import type { AppSnapshot } from '../services/bridge';
+import { bridge } from '../services/bridge';
+import type { DestinationKind, MediaItem, NavTabId } from '../core/types';
+
+interface DestinationsViewProps {
+  kind: DestinationKind;
+  snapshot: AppSnapshot;
+  onNavigate: (tab: NavTabId) => void;
+  onRefresh: () => Promise<void>;
+}
+
+export const DestinationsView: React.FC<DestinationsViewProps> = ({
+  kind,
+  snapshot,
+  onNavigate,
+  onRefresh,
+}) => {
+  const [name, setName] = useState('');
+  const [url, setUrl] = useState('');
+  const [memberCount, setMemberCount] = useState('');
+  const [viralCaption, setViralCaption] = useState(snapshot.viralConfig.caption);
+  const [viralInterval, setViralInterval] = useState(snapshot.viralConfig.intervalMinutes);
+  const [viralImages, setViralImages] = useState<MediaItem[]>(snapshot.viralConfig.images);
+
+  const items = useMemo(
+    () =>
+      snapshot.destinations.filter(
+        (d) => d.accountId === snapshot.activeAccountId && d.kind === kind,
+      ),
+    [snapshot.destinations, snapshot.activeAccountId, kind],
+  );
+
+  const selectedCount = items.filter((d) => d.selected).length;
+
+  const handleAdd = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!url.trim()) return;
+    const cleanUrl = url.trim();
+    const derivedName = name.trim() || cleanUrl.split('/').filter(Boolean).pop() || 'Destino';
+    await bridge.data.saveDestination({
+      id: crypto.randomUUID(),
+      accountId: snapshot.activeAccountId,
+      kind,
+      name: derivedName,
+      url: cleanUrl,
+      memberCount: memberCount ? Number(memberCount) : null,
+      postsPerDay: 12,
+      selected: true,
+      createdAt: Date.now(),
+    });
+    setName('');
+    setUrl('');
+    setMemberCount('');
+    await onRefresh();
+  };
+
+  const handleStartViral = async () => {
+    const pageIds = items.filter((i) => i.selected).map((i) => i.id);
+    if (viralImages.length === 0 || pageIds.length === 0) return;
+    await bridge.jobs.startViral({
+      images: viralImages,
+      caption: viralCaption,
+      commentText: '',
+      pageIds,
+      intervalMinutes: Math.max(1, viralInterval),
+    });
+    await onRefresh();
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-semibold text-white">
+            {kind === 'group' ? 'Grupos por cuenta' : 'Fanpages por cuenta'}
+          </h1>
+          <p className="text-sm text-slate-400">
+            Administra tus {kind === 'group' ? 'grupos' : 'páginas'} para la cuenta activa.
+          </p>
+        </div>
+        {items.length > 0 && (
+          <button
+            type="button"
+            onClick={async () => {
+              await bridge.data.clearDestinations(snapshot.activeAccountId, kind);
+              await onRefresh();
+            }}
+            className="px-3 py-2 rounded-lg bg-[#121A1F] border border-[#1E2A31] text-xs text-red-400"
+          >
+            Vaciar lista
+          </button>
+        )}
+      </div>
+
+      <form
+        onSubmit={handleAdd}
+        className="bg-[#121A1F] border border-[#1E2A31] rounded-xl p-4 grid grid-cols-1 md:grid-cols-4 gap-3"
+      >
+        <input
+          type="text"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          placeholder="Nombre (opcional)"
+          className="bg-[#0B1114] border border-[#1E2A31] rounded-lg px-3 py-2 text-xs text-slate-100"
+        />
+        <input
+          type="url"
+          required
+          value={url}
+          onChange={(e) => setUrl(e.target.value)}
+          placeholder={
+            kind === 'group'
+              ? 'https://www.facebook.com/groups/...'
+              : 'https://www.facebook.com/tu-pagina'
+          }
+          className="md:col-span-2 bg-[#0B1114] border border-[#1E2A31] rounded-lg px-3 py-2 text-xs text-slate-100"
+        />
+        <div className="flex gap-2">
+          {kind === 'group' && (
+            <input
+              type="number"
+              value={memberCount}
+              onChange={(e) => setMemberCount(e.target.value)}
+              placeholder="Miembros"
+              className="w-24 bg-[#0B1114] border border-[#1E2A31] rounded-lg px-2 py-2 text-xs text-slate-100"
+            />
+          )}
+          <button
+            type="submit"
+            className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-emerald-500 text-slate-950 text-xs font-semibold"
+          >
+            <Plus className="w-4 h-4" />
+            Agregar
+          </button>
+        </div>
+      </form>
+
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+        <div className="lg:col-span-2 bg-[#121A1F] border border-[#1E2A31] rounded-xl p-4 space-y-2">
+          {items.length === 0 ? (
+            <p className="text-sm text-slate-500 py-8 text-center">
+              No hay {kind === 'group' ? 'grupos' : 'fanpages'} en esta cuenta. Agrega uno por enlace arriba.
+            </p>
+          ) : (
+            items.map((item) => (
+              <div
+                key={item.id}
+                className="flex items-center justify-between gap-3 bg-[#0B1114] border border-[#1E2A31] rounded-lg px-3 py-2.5"
+              >
+                <label className="flex items-center gap-2.5 cursor-pointer min-w-0 flex-1">
+                  <input
+                    type="checkbox"
+                    checked={item.selected}
+                    onChange={async (e) => {
+                      await bridge.data.toggleDestination(item.id, e.target.checked);
+                      await onRefresh();
+                    }}
+                    className="accent-emerald-500"
+                  />
+                  <div className="min-w-0">
+                    <div className="text-xs font-medium text-white truncate">{item.name}</div>
+                    <div className="text-[11px] text-slate-500 truncate">{item.url}</div>
+                  </div>
+                </label>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await bridge.data.deleteDestination(item.id);
+                    await onRefresh();
+                  }}
+                  className="text-slate-400 hover:text-red-400 p-1"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            ))
+          )}
+        </div>
+
+        <div className="space-y-4">
+          <div className="bg-[#121A1F] border border-[#1E2A31] rounded-xl p-4 space-y-3">
+            <div className="text-xs uppercase tracking-wider text-slate-400">Seleccionados</div>
+            <div className="text-2xl font-semibold text-white">
+              {selectedCount} <span className="text-xs font-normal text-slate-500">de {items.length}</span>
+            </div>
+            <button
+              type="button"
+              disabled={selectedCount === 0}
+              onClick={() => onNavigate('compose')}
+              className="w-full inline-flex items-center justify-center gap-2 py-2.5 rounded-lg bg-emerald-500 disabled:opacity-40 text-slate-950 text-xs font-semibold"
+            >
+              <Send className="w-3.5 h-3.5" />
+              Publicar en {selectedCount} {kind === 'group' ? 'grupos' : 'páginas'}
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {kind === 'page' && (
+        <div className="bg-[#121A1F] border border-[#1E2A31] rounded-xl p-5 space-y-4">
+          <div className="flex items-center justify-between">
+            <div>
+              <h2 className="text-base font-semibold text-white">Modo viral (24/7)</h2>
+              <p className="text-xs text-slate-400">
+                Rota tus imágenes entre las páginas seleccionadas cada cierto tiempo.
+              </p>
+            </div>
+            {snapshot.viralConfig.active && (
+              <span className="text-xs px-2.5 py-1 rounded bg-emerald-500/15 text-emerald-400">
+                Activo (imagen {snapshot.viralConfig.currentImageIndex + 1})
+              </span>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="space-y-2">
+              <div className="flex items-center justify-between text-xs text-slate-400">
+                <span>Imágenes en rotación ({viralImages.length})</span>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const picked = await bridge.files.pickMedia();
+                    if (picked.length) setViralImages((prev) => [...prev, ...picked]);
+                  }}
+                  className="inline-flex items-center gap-1 text-emerald-400 hover:underline"
+                >
+                  <Upload className="w-3.5 h-3.5" />
+                  Agregar
+                </button>
+              </div>
+              <div className="bg-[#0B1114] border border-[#1E2A31] rounded-lg p-3 text-xs text-slate-400 min-h-[72px]">
+                {viralImages.length === 0
+                  ? 'Sin imágenes seleccionadas.'
+                  : viralImages.map((img) => img.name).join(', ')}
+              </div>
+            </div>
+            <div className="space-y-2">
+              <label className="block text-xs text-slate-400">Texto que acompaña cada imagen</label>
+              <textarea
+                rows={3}
+                value={viralCaption}
+                onChange={(e) => setViralCaption(e.target.value)}
+                className="w-full bg-[#0B1114] border border-[#1E2A31] rounded-lg p-2.5 text-xs text-slate-100"
+              />
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <label className="flex items-center gap-2 text-xs text-slate-300">
+              Intervalo (minutos):
+              <input
+                type="number"
+                min={1}
+                value={viralInterval}
+                onChange={(e) => setViralInterval(Number(e.target.value) || 30)}
+                className="w-20 bg-[#0B1114] border border-[#1E2A31] rounded px-2 py-1 font-mono"
+              />
+            </label>
+            {snapshot.viralConfig.active ? (
+              <button
+                type="button"
+                onClick={async () => {
+                  await bridge.jobs.stopViral();
+                  await onRefresh();
+                }}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-red-500/20 text-red-300 text-xs font-semibold"
+              >
+                <Square className="w-3.5 h-3.5" />
+                Detener modo viral
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={viralImages.length === 0 || selectedCount === 0}
+                onClick={handleStartViral}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-emerald-500 disabled:opacity-40 text-slate-950 text-xs font-semibold"
+              >
+                <Play className="w-3.5 h-3.5" />
+                Iniciar modo viral
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

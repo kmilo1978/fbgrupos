@@ -1,0 +1,223 @@
+import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron';
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { SqliteStore } from './db';
+import { JobEngine } from './jobEngine';
+import { testAiConnection, fetchAiModels, generateAiVariant } from '../src/core/aiClient';
+import { fetchManagedPages } from '../src/core/metaGraph';
+import type { Account, ActivityLog, AiConfig, AppSettings, Campaign, Destination, DestinationKind, MediaItem, ScheduledJob } from '../src/core/types';
+
+let mainWindow: BrowserWindow | null = null;
+let store: SqliteStore;
+let engine: JobEngine;
+
+function broadcast(channel: string, payload?: unknown): void {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send(channel, payload);
+  }
+}
+
+async function createWindow(): Promise<void> {
+  const dbPath = path.join(app.getPath('userData'), 'fbgrupos.sqlite');
+  const wasmPath = path.join(app.getAppPath(), 'node_modules', 'sql.js', 'dist', 'sql-wasm.wasm');
+  store = await SqliteStore.create(dbPath, fs.existsSync(wasmPath) ? wasmPath : undefined);
+  engine = new JobEngine(
+    store,
+    (state) => broadcast('jobs:stateChanged', state),
+    () => broadcast('data:changed'),
+  );
+  engine.startTimers();
+
+  mainWindow = new BrowserWindow({
+    width: 1320,
+    height: 840,
+    minWidth: 1080,
+    minHeight: 700,
+    title: 'FBGrupos',
+    backgroundColor: '#0B1114',
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
+  });
+
+  if (process.env.VITE_DEV_SERVER_URL) {
+    await mainWindow.loadURL(process.env.VITE_DEV_SERVER_URL);
+  } else {
+    await mainWindow.loadFile(path.join(app.getAppPath(), 'dist', 'index.html'));
+  }
+}
+
+function registerIpc(): void {
+  ipcMain.handle('data:snapshot', () => store.getSnapshot());
+  ipcMain.handle('account:upsert', (_e, acc: Account) => {
+    store.upsertAccount(acc);
+    broadcast('data:changed');
+    return { ok: true };
+  });
+  ipcMain.handle('account:delete', (_e, id: string) => {
+    store.deleteAccount(id);
+    broadcast('data:changed');
+    return { ok: true };
+  });
+  ipcMain.handle('account:setActive', (_e, id: string) => {
+    store.setSetting('activeAccountId', id);
+    broadcast('data:changed');
+    return { ok: true };
+  });
+  ipcMain.handle('dest:upsert', (_e, d: Destination) => {
+    store.upsertDestination(d);
+    broadcast('data:changed');
+    return { ok: true };
+  });
+  ipcMain.handle('dest:toggle', (_e, id: string, selected: boolean) => {
+    store.toggleDestination(id, selected);
+    broadcast('data:changed');
+    return { ok: true };
+  });
+  ipcMain.handle('dest:delete', (_e, id: string) => {
+    store.deleteDestination(id);
+    broadcast('data:changed');
+    return { ok: true };
+  });
+  ipcMain.handle('dest:clear', (_e, accountId: string, kind: DestinationKind) => {
+    store.clearDestinations(accountId, kind);
+    broadcast('data:changed');
+    return { ok: true };
+  });
+  ipcMain.handle('campaign:upsert', (_e, c: Campaign) => {
+    store.upsertCampaign(c);
+    broadcast('data:changed');
+    return { ok: true };
+  });
+  ipcMain.handle('campaign:delete', (_e, id: string) => {
+    store.deleteCampaign(id);
+    broadcast('data:changed');
+    return { ok: true };
+  });
+  ipcMain.handle('schedule:upsert', (_e, job: ScheduledJob) => {
+    store.upsertScheduledJob(job);
+    broadcast('data:changed');
+    return { ok: true };
+  });
+  ipcMain.handle('schedule:delete', (_e, id: string) => {
+    store.deleteScheduledJob(id);
+    broadcast('data:changed');
+    return { ok: true };
+  });
+  ipcMain.handle('ai:save', (_e, cfg: AiConfig) => {
+    store.setSetting('aiConfig', cfg);
+    broadcast('data:changed');
+    return { ok: true };
+  });
+  ipcMain.handle('settings:save', (_e, s: AppSettings) => {
+    store.setSetting('appSettings', s);
+    broadcast('data:changed');
+    return { ok: true };
+  });
+  ipcMain.handle('logs:clear', () => {
+    store.clearActivityLogs();
+    broadcast('data:changed');
+    return { ok: true };
+  });
+  ipcMain.handle('logs:append', (_e, log: ActivityLog) => {
+    store.appendActivityLog(log);
+    broadcast('data:changed');
+    return { ok: true };
+  });
+
+  ipcMain.handle('jobs:state', () => engine.getState());
+  ipcMain.handle('jobs:start', (_e, req) => engine.runPublishQueue(req));
+  ipcMain.handle('jobs:pause', () => {
+    engine.pause();
+    return { ok: true };
+  });
+  ipcMain.handle('jobs:resume', () => {
+    engine.resume();
+    return { ok: true };
+  });
+  ipcMain.handle('jobs:stop', () => {
+    engine.stop();
+    return { ok: true };
+  });
+  ipcMain.handle('jobs:confirmAssisted', (_e, confirmed: boolean) => {
+    engine.confirmAssistedStep(confirmed);
+    return { ok: true };
+  });
+  ipcMain.handle('viral:start', (_e, cfg) => engine.startViral(cfg));
+  ipcMain.handle('viral:stop', () => engine.stopViral());
+
+  ipcMain.handle('ai:test', (_e, cfg: AiConfig) => testAiConnection(cfg));
+  ipcMain.handle('ai:models', (_e, cfg: AiConfig) => fetchAiModels(cfg));
+  ipcMain.handle('ai:variant', (_e, cfg: AiConfig, text: string) => generateAiVariant(cfg, text));
+
+  ipcMain.handle('meta:fetchPages', (_e, token: string) => fetchManagedPages(token));
+
+  ipcMain.handle('files:pickMedia', async () => {
+    const res = await dialog.showOpenDialog({
+      properties: ['openFile', 'multiSelections'],
+      filters: [
+        {
+          name: 'Imágenes y videos',
+          extensions: ['jpg', 'jpeg', 'png', 'gif', 'webp', 'mp4', 'mov', 'webm', 'mkv', 'avi'],
+        },
+      ],
+    });
+    if (res.canceled) return [];
+    const items: MediaItem[] = res.filePaths.map((p) => {
+      const stat = fs.statSync(p);
+      const ext = path.extname(p).toLowerCase();
+      const isVideo = ['.mp4', '.mov', '.webm', '.mkv', '.avi'].includes(ext);
+      return {
+        id: crypto.randomUUID(),
+        path: p,
+        name: path.basename(p),
+        kind: isVideo ? 'video' : 'image',
+        sizeBytes: stat.size,
+      };
+    });
+    return items;
+  });
+
+  ipcMain.handle('files:saveJson', async (_e, defaultName: string, content: string) => {
+    const res = await dialog.showSaveDialog({
+      defaultPath: defaultName,
+      filters: [{ name: 'JSON', extensions: ['json'] }],
+    });
+    if (res.canceled || !res.filePath) return { ok: false };
+    fs.writeFileSync(res.filePath, content, 'utf-8');
+    return { ok: true, path: res.filePath };
+  });
+
+  ipcMain.handle('files:openJson', async () => {
+    const res = await dialog.showOpenDialog({
+      properties: ['openFile'],
+      filters: [{ name: 'JSON', extensions: ['json'] }],
+    });
+    if (res.canceled || !res.filePaths.length) return { ok: false };
+    const content = fs.readFileSync(res.filePaths[0], 'utf-8');
+    return { ok: true, content };
+  });
+
+  ipcMain.handle('shell:openExternal', (_e, url: string) => {
+    if (url.startsWith('https://') || url.startsWith('http://')) {
+      return shell.openExternal(url);
+    }
+    return Promise.resolve();
+  });
+}
+
+app.whenReady().then(async () => {
+  registerIpc();
+  await createWindow();
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) void createWindow();
+  });
+});
+
+app.on('window-all-closed', () => {
+  engine?.stopTimers();
+  if (process.platform !== 'darwin') app.quit();
+});
