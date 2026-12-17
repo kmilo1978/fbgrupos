@@ -1,0 +1,13 @@
+node_modules/
+dist/
+dist-electron/
+release/
+*.db
+*.db-journal
+*.db-wal
+.env
+.env.local
+evidence/app_extracted/
+*.asar
+*.exe
+*.log
