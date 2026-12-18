@@ -65,6 +65,7 @@ export const ComposeView: React.FC<ComposeViewProps> = ({
   const [shuffleOrder, setShuffleOrder] = useState(false);
   const [randomDelayJitter, setRandomDelayJitter] = useState(true);
   const [dryRun, setDryRun] = useState(false);
+  const [simulationDoneCount, setSimulationDoneCount] = useState<number | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [scheduleModalOpen, setScheduleModalOpen] = useState(false);
   const [scheduleAt, setScheduleAt] = useState(() => {
@@ -168,8 +169,10 @@ export const ComposeView: React.FC<ComposeViewProps> = ({
     setFeedback(`Campaña "${name.trim()}" guardada.`);
   };
 
-  const handleLaunch = async () => {
+  const handleLaunch = async (overrideDryRun?: boolean) => {
+    const isDryRun = overrideDryRun !== undefined ? overrideDryRun : dryRun;
     setFeedback(null);
+    setSimulationDoneCount(null);
     const res = await bridge.jobs.start({
       text,
       link,
@@ -183,10 +186,15 @@ export const ComposeView: React.FC<ComposeViewProps> = ({
       rotateAccounts,
       shuffleOrder,
       randomDelayJitter,
-      dryRun,
+      dryRun: isDryRun,
     });
     if (!res.ok && res.error) {
       setFeedback(res.error);
+    } else if (isDryRun) {
+      setSimulationDoneCount(selectedDestIds.length);
+      setFeedback(
+        `Simulación completada en ${selectedDestIds.length} destino(s) — NO se publicó nada en Facebook.`,
+      );
     }
     await onRefresh();
   };
@@ -647,7 +655,7 @@ export const ComposeView: React.FC<ComposeViewProps> = ({
             ) : (
               <button
                 type="button"
-                onClick={handleLaunch}
+                onClick={() => void handleLaunch()}
                 disabled={selectedDestIds.length === 0 || !text.trim()}
                 className={`w-full inline-flex items-center justify-center gap-2 py-2.5 rounded-lg disabled:opacity-40 text-sm font-semibold transition-colors ${
                   dryRun
@@ -658,6 +666,26 @@ export const ComposeView: React.FC<ComposeViewProps> = ({
                 <Send className="w-4 h-4" />
                 {dryRun ? 'Simular envío (Modo prueba)' : 'Lanzar ahora'}
               </button>
+            )}
+
+            {simulationDoneCount !== null && jobState.status === 'idle' && (
+              <div className="bg-amber-950/30 border border-amber-500/40 rounded-lg p-3 space-y-2">
+                <div className="text-[11px] text-amber-300 font-medium">
+                  Versión simulada completada ({simulationDoneCount} destino(s)). No se envió a Facebook.
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDryRun(false);
+                    setSimulationDoneCount(null);
+                    void handleLaunch(false);
+                  }}
+                  className="w-full inline-flex items-center justify-center gap-1.5 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-semibold"
+                >
+                  <Send className="w-3.5 h-3.5" />
+                  Enviar de verdad ahora
+                </button>
+              </div>
             )}
 
             <button
