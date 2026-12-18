@@ -6,6 +6,7 @@ import { SqliteStore } from './db';
 import { JobEngine } from './jobEngine';
 import { testAiConnection, fetchAiModels, generateAiVariant, generateAssistedReplies } from '../src/core/aiClient';
 import { analyzeOpportunityWithAi, type AnalyzeOpportunityInput } from '../src/core/opportunities';
+import { askSystemAssistant, type HelpContextSummary } from '../src/core/helpAssistant';
 import { fetchManagedPages } from '../src/core/metaGraph';
 import type { Account, ActivityLog, AiConfig, AppSettings, Campaign, Destination, DestinationKind, MediaItem, OpportunityItem, ScheduledJob } from '../src/core/types';
 
@@ -184,6 +185,11 @@ function registerIpc(): void {
     'ai:analyzeOpportunity',
     (_e, cfg: AiConfig, input: AnalyzeOpportunityInput) =>
       analyzeOpportunityWithAi(cfg, input),
+  );
+  ipcMain.handle(
+    'ai:askHelp',
+    (_e, cfg: AiConfig, question: string, manualText: string, ctx: HelpContextSummary) =>
+      askSystemAssistant(cfg, question, manualText, ctx),
   );
 
   ipcMain.handle('meta:fetchPages', (_e, token: string) => fetchManagedPages(token));

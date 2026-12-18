@@ -15,6 +15,7 @@ import type {
 } from '../core/types';
 import { testAiConnection, fetchAiModels, generateAiVariant, generateAssistedReplies } from '../core/aiClient';
 import { analyzeOpportunityWithAi, type AnalyzeOpportunityInput, type AnalyzeOpportunityResult } from '../core/opportunities';
+import { askSystemAssistant, type HelpContextSummary } from '../core/helpAssistant';
 import { fetchManagedPages } from '../core/metaGraph';
 import { resolveSpintax } from '../core/spintax';
 
@@ -80,6 +81,12 @@ interface ElectronApi {
       cfg: AiConfig,
       input: AnalyzeOpportunityInput,
     ) => Promise<AnalyzeOpportunityResult>;
+    askHelp: (
+      cfg: AiConfig,
+      question: string,
+      manualText: string,
+      ctx: HelpContextSummary,
+    ) => Promise<{ ok: boolean; answer: string; source: 'ai' | 'local' }>;
   };
   meta: {
     fetchPages: (token: string) => ReturnType<typeof fetchManagedPages>;
@@ -374,6 +381,8 @@ export const bridge: ElectronApi = window.fbgruposApi ?? {
     assistReplies: (cfg, mode, promptText, context) =>
       generateAssistedReplies(cfg, mode, promptText, context),
     analyzeOpportunity: (cfg, input) => analyzeOpportunityWithAi(cfg, input),
+    askHelp: (cfg, question, manualText, ctx) =>
+      askSystemAssistant(cfg, question, manualText, ctx),
   },
   meta: {
     fetchPages: (token) => fetchManagedPages(token),

@@ -32,6 +32,7 @@ import {
   auditPostAntiSpam,
   findFollowUpCandidates,
 } from '../src/core/agents';
+import { answerHelpLocally, askSystemAssistant } from '../src/core/helpAssistant';
 import { SqliteStore } from '../electron/db';
 import { createScheduledJobRecord, JobEngine } from '../electron/jobEngine';
 
@@ -451,5 +452,19 @@ describe('AI Client & Meta Graph helpers (F-09, F-12, F-13)', () => {
       now,
     );
     expect(candidates).toHaveLength(1);
+  });
+
+  it('answers system questions locally without API key and via AI when configured', async () => {
+    expect(answerHelpLocally('¿Cómo conecto mi sesión de Facebook?')).toContain('Entrar a Facebook');
+    expect(answerHelpLocally('¿Para qué sirve el modo prueba simulado?')).toContain('Enviar de verdad ahora');
+
+    const localRes = await askSystemAssistant(
+      { provider: 'OpenAI', endpoint: 'https://api.openai.com/v1/chat/completions', apiKey: '', model: 'gpt-4o-mini' },
+      '¿Dónde está el manual?',
+      'Manual...',
+      { accountsCount: 1, connectedAccounts: 0, groupsCount: 0, pagesCount: 0, campaignsCount: 0, aiConfigured: false },
+    );
+    expect(localRes.source).toBe('local');
+    expect(localRes.answer).toContain('Ajustes');
   });
 });

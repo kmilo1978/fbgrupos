@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Sidebar } from './components/Sidebar';
+import { HelpAssistantWidget } from './components/HelpAssistantWidget';
 import { DashboardView } from './views/DashboardView';
 import { ComposeView } from './views/ComposeView';
 import { CampaignsView } from './views/CampaignsView';
@@ -172,6 +173,8 @@ export function App() {
           </div>
         </main>
       </div>
+
+      <HelpAssistantWidget snapshot={snapshot} />
     </div>
   );
 }
