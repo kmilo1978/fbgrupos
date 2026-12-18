@@ -7,6 +7,7 @@ import {
   deriveModelsUrl,
   fetchAiModels,
   generateAiVariant,
+  generateAssistedReplies,
   testAiConnection,
 } from '../src/core/aiClient';
 import {
@@ -174,6 +175,15 @@ describe('AI Client & Meta Graph helpers (F-09, F-12, F-13)', () => {
     expect((await testAiConnection(cfg, mockFetch)).ok).toBe(true);
     expect((await fetchAiModels(cfg, mockFetch)).models).toEqual(['gpt-4o-mini']);
     expect((await generateAiVariant(cfg, 'Hola', mockFetch)).text).toBe('Variante');
+
+    const mockAssistFetch = vi.fn(async () =>
+      new Response(JSON.stringify({ choices: [{ message: { content: 'Respuesta 1\n---\nRespuesta 2' } }] }), {
+        status: 200,
+      }),
+    ) as unknown as typeof fetch;
+    const assistRes = await generateAssistedReplies(cfg, 'join_questions', '¿De dónde eres?', 'Tienda', mockAssistFetch);
+    expect(assistRes.ok).toBe(true);
+    expect(assistRes.suggestions).toEqual(['Respuesta 1', 'Respuesta 2']);
   });
 
   it('filters growth groups and formats Meta Graph calls', async () => {

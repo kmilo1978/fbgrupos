@@ -4,7 +4,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { SqliteStore } from './db';
 import { JobEngine } from './jobEngine';
-import { testAiConnection, fetchAiModels, generateAiVariant } from '../src/core/aiClient';
+import { testAiConnection, fetchAiModels, generateAiVariant, generateAssistedReplies } from '../src/core/aiClient';
 import { fetchManagedPages } from '../src/core/metaGraph';
 import type { Account, ActivityLog, AiConfig, AppSettings, Campaign, Destination, DestinationKind, MediaItem, ScheduledJob } from '../src/core/types';
 
@@ -159,6 +159,11 @@ function registerIpc(): void {
   ipcMain.handle('ai:test', (_e, cfg: AiConfig) => testAiConnection(cfg));
   ipcMain.handle('ai:models', (_e, cfg: AiConfig) => fetchAiModels(cfg));
   ipcMain.handle('ai:variant', (_e, cfg: AiConfig, text: string) => generateAiVariant(cfg, text));
+  ipcMain.handle(
+    'ai:assistReplies',
+    (_e, cfg: AiConfig, mode: 'join_questions' | 'comment_ideas', promptText: string, context: string) =>
+      generateAssistedReplies(cfg, mode, promptText, context),
+  );
 
   ipcMain.handle('meta:fetchPages', (_e, token: string) => fetchManagedPages(token));
 

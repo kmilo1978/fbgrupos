@@ -157,3 +157,64 @@ export async function generateAiVariant(
     };
   }
 }
+
+export async function generateAssistedReplies(
+  config: AiConfig,
+  mode: 'join_questions' | 'comment_ideas',
+  promptText: string,
+  businessContext: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<{ ok: boolean; suggestions: string[]; error?: string }> {
+  if (!config.apiKey.trim()) {
+    return { ok: false, suggestions: [], error: 'Configura tu API Key en «Inteligencia IA».' };
+  }
+  if (!promptText.trim()) {
+    return { ok: false, suggestions: [], error: 'Ingresa las preguntas o el contexto primero.' };
+  }
+
+  const systemPrompt =
+    mode === 'join_questions'
+      ? 'Eres un asistente que redacta respuestas breves, amables y naturales en español para formularios de ingreso a grupos de Facebook. Responde cada pregunta respetando las reglas del grupo. Devuelve una línea por cada respuesta, separadas por "---".'
+      : 'Eres un asistente que redacta 3 posibles comentarios naturales, útiles y no promocionales (sin spam) en español para participar en publicaciones de grupos de Facebook. Devuelve exactamente 3 opciones separadas por "---".';
+
+  const userContent = businessContext.trim()
+    ? `Contexto/Negocio: ${businessContext.trim()}\n\nEntrada:\n${promptText.trim()}`
+    : promptText.trim();
+
+  try {
+    const res = await fetchImpl(config.endpoint, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${config.apiKey}`,
+      },
+      body: JSON.stringify({
+        model: config.model || 'gpt-4o-mini',
+        temperature: 0.7,
+        max_tokens: 900,
+        messages: [
+          { role: 'system', content: systemPrompt },
+          { role: 'user', content: userContent },
+        ],
+      }),
+    });
+    if (!res.ok) {
+      return { ok: false, suggestions: [], error: `HTTP ${res.status}` };
+    }
+    const json = (await res.json()) as {
+      choices?: { message?: { content?: string } }[];
+    };
+    const raw = json.choices?.[0]?.message?.content?.trim() ?? '';
+    const suggestions = raw
+      .split(/\n?---\n?/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    return { ok: suggestions.length > 0, suggestions };
+  } catch (err) {
+    return {
+      ok: false,
+      suggestions: [],
+      error: err instanceof Error ? err.message : 'Error de red',
+    };
+  }
+}

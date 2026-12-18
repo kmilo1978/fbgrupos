@@ -12,7 +12,7 @@ import type {
   ScheduledJob,
   ViralConfig,
 } from '../core/types';
-import { testAiConnection, fetchAiModels, generateAiVariant } from '../core/aiClient';
+import { testAiConnection, fetchAiModels, generateAiVariant, generateAssistedReplies } from '../core/aiClient';
 import { fetchManagedPages } from '../core/metaGraph';
 import { resolveSpintax } from '../core/spintax';
 
@@ -63,6 +63,12 @@ interface ElectronApi {
     test: (cfg: AiConfig) => Promise<{ ok: boolean; message: string }>;
     models: (cfg: AiConfig) => Promise<{ ok: boolean; models: string[]; error?: string }>;
     variant: (cfg: AiConfig, text: string) => Promise<{ ok: boolean; text: string; error?: string }>;
+    assistReplies: (
+      cfg: AiConfig,
+      mode: 'join_questions' | 'comment_ideas',
+      promptText: string,
+      context: string,
+    ) => Promise<{ ok: boolean; suggestions: string[]; error?: string }>;
   };
   meta: {
     fetchPages: (token: string) => ReturnType<typeof fetchManagedPages>;
@@ -329,6 +335,8 @@ export const bridge: ElectronApi = window.fbgruposApi ?? {
     test: (cfg) => testAiConnection(cfg),
     models: (cfg) => fetchAiModels(cfg),
     variant: (cfg, text) => generateAiVariant(cfg, text),
+    assistReplies: (cfg, mode, promptText, context) =>
+      generateAssistedReplies(cfg, mode, promptText, context),
   },
   meta: {
     fetchPages: (token) => fetchManagedPages(token),

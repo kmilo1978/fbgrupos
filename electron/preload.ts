@@ -37,6 +37,8 @@ contextBridge.exposeInMainWorld('fbgruposApi', {
     test: (cfg: unknown) => invoke('ai:test', cfg),
     models: (cfg: unknown) => invoke('ai:models', cfg),
     variant: (cfg: unknown, text: string) => invoke('ai:variant', cfg, text),
+    assistReplies: (cfg: unknown, mode: string, promptText: string, context: string) =>
+      invoke('ai:assistReplies', cfg, mode, promptText, context),
   },
   meta: {
     fetchPages: (token: string) => invoke('meta:fetchPages', token),

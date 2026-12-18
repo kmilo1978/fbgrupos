@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Search, UserPlus, UserMinus, ExternalLink, ShieldCheck, Copy, Plus, Trash2 } from 'lucide-react';
+import { Search, UserPlus, UserMinus, ExternalLink, ShieldCheck, Copy, Plus, Trash2, Sparkles } from 'lucide-react';
 import type { AppSnapshot } from '../services/bridge';
 import { bridge } from '../services/bridge';
 import { buildGroupSearchAssistUrl, filterDestinationsForGrowth } from '../core/metaGraph';
@@ -21,6 +21,12 @@ export const GrowthView: React.FC<GrowthViewProps> = ({ snapshot, onRefresh }) =
   const [tplTitle, setTplTitle] = useState('');
   const [tplAnswer, setTplAnswer] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [aiMode, setAiMode] = useState<'join_questions' | 'comment_ideas'>('join_questions');
+  const [aiInput, setAiInput] = useState('');
+  const [aiContext, setAiContext] = useState('');
+  const [aiSuggestions, setAiSuggestions] = useState<string[]>([]);
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiError, setAiError] = useState<string | null>(null);
 
   const handleToggleSafeMode = (enabled: boolean) => {
     setSafeMode(enabled);
@@ -293,6 +299,117 @@ export const GrowthView: React.FC<GrowthViewProps> = ({ snapshot, onRefresh }) =
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
                 </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div className="bg-[#121A1F] border border-[#1E2A31] rounded-xl p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <div className="flex items-center gap-2 text-sm font-semibold text-white">
+              <Sparkles className="w-4 h-4 text-emerald-400" />
+              Asistente IA para ingreso y comentarios (manual)
+            </div>
+            <p className="text-xs text-slate-400">
+              Pega las preguntas de un grupo o el texto de una publicación para que la IA genere respuestas listas para copiar y pegar manualmente.
+            </p>
+          </div>
+          <div className="inline-flex rounded-lg bg-[#0B1114] border border-[#1E2A31] p-1">
+            <button
+              type="button"
+              onClick={() => {
+                setAiMode('join_questions');
+                setAiSuggestions([]);
+              }}
+              className={`px-3 py-1 rounded-md text-xs font-medium ${
+                aiMode === 'join_questions' ? 'bg-emerald-500 text-slate-950' : 'text-slate-300'
+              }`}
+            >
+              Preguntas de ingreso
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setAiMode('comment_ideas');
+                setAiSuggestions([]);
+              }}
+              className={`px-3 py-1 rounded-md text-xs font-medium ${
+                aiMode === 'comment_ideas' ? 'bg-emerald-500 text-slate-950' : 'text-slate-300'
+              }`}
+            >
+              Ideas de comentarios
+            </button>
+          </div>
+        </div>
+
+        <input
+          type="text"
+          value={aiContext}
+          onChange={(e) => setAiContext(e.target.value)}
+          placeholder="Tu negocio o perfil (ej. Tienda de ropa deportiva en Medellín)"
+          className="w-full bg-[#0B1114] border border-[#1E2A31] rounded-lg px-3 py-2 text-xs text-slate-100"
+        />
+        <textarea
+          rows={4}
+          value={aiInput}
+          onChange={(e) => setAiInput(e.target.value)}
+          placeholder={
+            aiMode === 'join_questions'
+              ? 'Pega aquí las preguntas del formulario del grupo (una por línea)…'
+              : 'Pega aquí el texto o tema de la publicación donde quieres comentar…'
+          }
+          className="w-full bg-[#0B1114] border border-[#1E2A31] rounded-lg p-3 text-xs text-slate-100"
+        />
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            disabled={aiLoading || !aiInput.trim()}
+            onClick={async () => {
+              setAiLoading(true);
+              setAiError(null);
+              const res = await bridge.ai.assistReplies(
+                snapshot.aiConfig,
+                aiMode,
+                aiInput,
+                aiContext,
+              );
+              setAiLoading(false);
+              if (res.ok) {
+                setAiSuggestions(res.suggestions);
+              } else {
+                setAiError(res.error ?? 'No se pudieron generar sugerencias.');
+              }
+            }}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-emerald-500 disabled:opacity-40 text-slate-950 text-xs font-semibold"
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+            {aiLoading ? 'Generando…' : 'Generar sugerencias con IA'}
+          </button>
+          {aiError && <span className="text-xs text-amber-300">{aiError}</span>}
+        </div>
+
+        {aiSuggestions.length > 0 && (
+          <div className="space-y-2">
+            {aiSuggestions.map((sug, i) => (
+              <div
+                key={`${i}-${sug.slice(0, 12)}`}
+                className="flex items-start justify-between gap-3 bg-[#0B1114] border border-[#1E2A31] rounded-lg p-3 text-xs"
+              >
+                <p className="text-slate-200 whitespace-pre-wrap">{sug}</p>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await bridge.clipboard.write(sug);
+                    setCopiedId(`ai_${i}`);
+                    setTimeout(() => setCopiedId(null), 1500);
+                  }}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-[#121A1F] border border-[#1E2A31] text-emerald-400 shrink-0"
+                >
+                  <Copy className="w-3 h-3" />
+                  {copiedId === `ai_${i}` ? 'Copiado' : 'Copiar'}
+                </button>
               </div>
             ))}
           </div>
