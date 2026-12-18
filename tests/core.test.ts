@@ -46,7 +46,11 @@ import {
   publishToThreadsApi,
   splitIntoThreadParts,
 } from '../src/core/threads';
-import { parseGoogleTrendsRss } from '../src/core/trends';
+import {
+  fetchGoogleTrends,
+  parseGoogleNewsRss,
+  parseGoogleTrendsRss,
+} from '../src/core/trends';
 import { SqliteStore } from '../electron/db';
 import { createScheduledJobRecord, JobEngine } from '../electron/jobEngine';
 
@@ -628,5 +632,40 @@ describe('AI Client & Meta Graph helpers (F-09, F-12, F-13)', () => {
     expect(parsed).toHaveLength(1);
     expect(parsed[0].title).toBe('Inteligencia Artificial');
     expect(parsed[0].approxTraffic).toBe('50K+');
+  });
+
+  it('parses Google News RSS with publisher and respects limit & auto source switching', async () => {
+    const sampleNewsXml = `
+      <rss><channel>
+        <item>
+          <title>Tendencia 1 en odontología - El Tiempo</title>
+          <pubDate>Fri, 18 Dec 2026 16:00:00 -0500</pubDate>
+          <link>https://news.google.com/1</link>
+          <source url="https://eltiempo.com">El Tiempo</source>
+        </item>
+        <item>
+          <title>Tendencia 2 en odontología - Semana</title>
+          <pubDate>Fri, 18 Dec 2026 15:00:00 -0500</pubDate>
+          <link>https://news.google.com/2</link>
+          <source url="https://semana.com">Semana</source>
+        </item>
+      </channel></rss>
+    `;
+    const parsedLimited = parseGoogleNewsRss(sampleNewsXml, 1);
+    expect(parsedLimited).toHaveLength(1);
+    expect(parsedLimited[0].title).toBe('Tendencia 1 en odontología');
+    expect(parsedLimited[0].media).toBe('El Tiempo');
+    expect(parsedLimited[0].source).toBe('news');
+
+    const mockFetch = vi.fn(async (url: RequestInfo | URL) => {
+      expect(String(url)).toContain('news.google.com/rss/search');
+      expect(String(url)).toContain('cl%C3%ADnica');
+      return new Response(sampleNewsXml, { status: 200 });
+    }) as unknown as typeof fetch;
+
+    const res = await fetchGoogleTrends('CO', { query: 'clínica dental', limit: 50, source: 'auto' }, mockFetch);
+    expect(res.ok).toBe(true);
+    expect(res.sourceUsed).toBe('news');
+    expect(res.items).toHaveLength(2);
   });
 });

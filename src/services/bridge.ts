@@ -17,7 +17,12 @@ import type {
 import { testAiConnection, fetchAiModels, generateAiVariant, generateAssistedReplies } from '../core/aiClient';
 import { analyzeOpportunityWithAi, type AnalyzeOpportunityInput, type AnalyzeOpportunityResult } from '../core/opportunities';
 import { askSystemAssistant, type HelpContextSummary } from '../core/helpAssistant';
-import { fetchGoogleTrends, generateTrendAngleWithAi, type TrendItem } from '../core/trends';
+import {
+  fetchGoogleTrends,
+  generateTrendAngleWithAi,
+  type FetchTrendsOptions,
+  type TrendItem,
+} from '../core/trends';
 import { fetchManagedPages } from '../core/metaGraph';
 import { resolveSpintax } from '../core/spintax';
 
@@ -93,7 +98,15 @@ interface ElectronApi {
     ) => Promise<{ ok: boolean; answer: string; source: 'ai' | 'local' }>;
   };
   trends: {
-    fetch: (country: string) => Promise<{ ok: boolean; items: TrendItem[]; error?: string }>;
+    fetch: (
+      country: string,
+      options?: FetchTrendsOptions,
+    ) => Promise<{
+      ok: boolean;
+      items: TrendItem[];
+      sourceUsed?: 'trends' | 'news';
+      error?: string;
+    }>;
     angle: (
       cfg: AiConfig,
       trendTitle: string,
@@ -404,7 +417,7 @@ export const bridge: ElectronApi = window.fbgruposApi ?? {
       askSystemAssistant(cfg, question, manualText, ctx),
   },
   trends: {
-    fetch: (country) => fetchGoogleTrends(country),
+    fetch: (country, options) => fetchGoogleTrends(country, options),
     angle: (cfg, trendTitle, businessContext) =>
       generateTrendAngleWithAi(cfg, trendTitle, businessContext),
   },

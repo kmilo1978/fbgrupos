@@ -197,7 +197,11 @@ function registerIpc(): void {
     (_e, cfg: AiConfig, question: string, manualText: string, ctx: HelpContextSummary) =>
       askSystemAssistant(cfg, question, manualText, ctx),
   );
-  ipcMain.handle('trends:fetch', (_e, country: string) => fetchGoogleTrends(country));
+  ipcMain.handle(
+    'trends:fetch',
+    (_e, country: string, options?: { query?: string; limit?: number; source?: 'auto' | 'news' | 'trends' }) =>
+      fetchGoogleTrends(country, options),
+  );
   ipcMain.handle(
     'trends:angle',
     (_e, cfg: AiConfig, trendTitle: string, businessContext: string) =>

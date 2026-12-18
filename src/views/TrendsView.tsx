@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Flame, RefreshCw, Sparkles, Send, Globe, AtSign } from 'lucide-react';
 import type { AppSnapshot } from '../services/bridge';
 import { bridge } from '../services/bridge';
-import type { TrendItem } from '../core/trends';
+import type { TrendItem, TrendSource } from '../core/trends';
 import { buildThreadsSearchUrl } from '../core/threads';
 
 interface TrendsViewProps {
@@ -29,6 +29,9 @@ export const TrendsView: React.FC<TrendsViewProps> = ({
 }) => {
   const [country, setCountry] = useState('CO');
   const [businessContext, setBusinessContext] = useState('');
+  const [sourceMode, setSourceMode] = useState<TrendSource>('auto');
+  const [limit, setLimit] = useState<number>(50);
+  const [sourceUsed, setSourceUsed] = useState<'trends' | 'news' | null>(null);
   const [items, setItems] = useState<TrendItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -40,11 +43,31 @@ export const TrendsView: React.FC<TrendsViewProps> = ({
   const handleLoad = async () => {
     setLoading(true);
     setFeedback(null);
-    const res = await bridge.trends.fetch(country);
+    const trimmedQuery = businessContext.trim();
+    if (sourceMode === 'news' && !trimmedQuery) {
+      setLoading(false);
+      setFeedback('Escribe una palabra clave o nicho para buscar en Google News.');
+      return;
+    }
+    const res = await bridge.trends.fetch(country, {
+      query: trimmedQuery,
+      limit,
+      source: sourceMode,
+    });
     setLoading(false);
     if (res.ok) {
+      const used = res.sourceUsed ?? (sourceMode === 'news' || (sourceMode === 'auto' && trimmedQuery) ? 'news' : 'trends');
+      setSourceUsed(used);
       setItems(res.items);
-      setFeedback(`Se cargaron ${res.items.length} tendencia(s) de Google Trends (${country}).`);
+      if (used === 'news') {
+        setFeedback(
+          `Se encontraron ${res.items.length} tema(s) recientes para «${trimmedQuery}» (${country}) — límite pedido: ${limit}.`,
+        );
+      } else {
+        setFeedback(
+          `Se cargaron ${res.items.length} tendencia(s) generales de Google Trends (${country}). Nota: Google Trends solo entrega ~10 búsquedas virales generales por país; si escribes una palabra clave arriba, buscará hasta ${limit} temas de tu nicho.`,
+        );
+      }
     } else {
       setFeedback(res.error ?? 'No se pudieron cargar las tendencias.');
     }
@@ -69,7 +92,7 @@ export const TrendsView: React.FC<TrendsViewProps> = ({
       <div>
         <h1 className="text-xl font-semibold text-white">Radar de Trends</h1>
         <p className="text-sm text-slate-400">
-          Carga tendencias reales del día (Google Trends RSS por país) y conviértelas en posts para Facebook y Threads con IA.
+          Busca hasta 100 temas y noticias recientes por palabra clave (Google News RSS) o carga las búsquedas virales del día (Google Trends RSS) y conviértelas en posts para Facebook y Threads con IA.
         </p>
       </div>
 
@@ -79,34 +102,64 @@ export const TrendsView: React.FC<TrendsViewProps> = ({
         </div>
       )}
 
-      <div className="bg-[#121A1F] border border-[#1E2A31] rounded-xl p-4 grid grid-cols-1 md:grid-cols-4 gap-3">
-        <select
-          value={country}
-          onChange={(e) => setCountry(e.target.value)}
-          className="bg-[#0B1114] border border-[#1E2A31] rounded-lg px-3 py-2 text-xs text-slate-100"
-        >
-          {COUNTRIES.map((c) => (
-            <option key={c.code} value={c.code}>
-              {c.label} ({c.code})
-            </option>
-          ))}
-        </select>
-        <input
-          type="text"
-          value={businessContext}
-          onChange={(e) => setBusinessContext(e.target.value)}
-          placeholder="Tu negocio o nicho (ej. clínica dental, ropa, marketing)…"
-          className="md:col-span-2 bg-[#0B1114] border border-[#1E2A31] rounded-lg px-3 py-2 text-xs text-slate-100"
-        />
-        <button
-          type="button"
-          disabled={loading}
-          onClick={() => void handleLoad()}
-          className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-semibold"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-          {loading ? 'Cargando…' : 'Cargar tendencias'}
-        </button>
+      <div className="bg-[#121A1F] border border-[#1E2A31] rounded-xl p-4 space-y-3">
+        <div className="grid grid-cols-1 md:grid-cols-6 gap-3">
+          <select
+            value={country}
+            onChange={(e) => setCountry(e.target.value)}
+            className="bg-[#0B1114] border border-[#1E2A31] rounded-lg px-3 py-2 text-xs text-slate-100"
+          >
+            {COUNTRIES.map((c) => (
+              <option key={c.code} value={c.code}>
+                {c.label} ({c.code})
+              </option>
+            ))}
+          </select>
+          <select
+            value={sourceMode}
+            onChange={(e) => setSourceMode(e.target.value as TrendSource)}
+            className="bg-[#0B1114] border border-[#1E2A31] rounded-lg px-3 py-2 text-xs text-slate-100"
+          >
+            <option value="auto">Automático (recomendado)</option>
+            <option value="news">Por palabra clave (Google News)</option>
+            <option value="trends">Viral hoy (Google Trends)</option>
+          </select>
+          <select
+            value={limit}
+            onChange={(e) => setLimit(Number(e.target.value))}
+            className="bg-[#0B1114] border border-[#1E2A31] rounded-lg px-3 py-2 text-xs text-slate-100"
+            title="Cantidad máxima de resultados"
+          >
+            <option value={10}>10 resultados</option>
+            <option value={25}>25 resultados</option>
+            <option value={50}>50 resultados</option>
+            <option value={100}>100 resultados</option>
+          </select>
+          <input
+            type="text"
+            value={businessContext}
+            onChange={(e) => setBusinessContext(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !loading) {
+                void handleLoad();
+              }
+            }}
+            placeholder="Palabra clave o nicho (ej. clínica dental, ropa, IA)…"
+            className="md:col-span-2 bg-[#0B1114] border border-[#1E2A31] rounded-lg px-3 py-2 text-xs text-slate-100"
+          />
+          <button
+            type="button"
+            disabled={loading}
+            onClick={() => void handleLoad()}
+            className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-semibold"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+            {loading ? 'Buscando…' : 'Cargar'}
+          </button>
+        </div>
+        <p className="text-[11px] text-slate-400">
+          Tip: si escribes una palabra clave en modo <span className="text-slate-200">Automático</span>, trae temas recientes de ese nicho (hasta 100 resultados). Si lo dejas vacío, trae las búsquedas virales generales de hoy en Google Trends (~10 por país).
+        </p>
       </div>
 
       {(fbPost || threadsPost || angleLoading) && (
@@ -164,11 +217,16 @@ export const TrendsView: React.FC<TrendsViewProps> = ({
             >
               <div className="flex items-start justify-between gap-2">
                 <div className="text-sm font-semibold text-white">{t.title}</div>
-                {t.approxTraffic && (
-                  <span className="text-[10px] px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-400 shrink-0 font-mono">
-                    {t.approxTraffic}
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {t.approxTraffic && (
+                    <span className="text-[10px] px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-400 font-mono">
+                      {t.approxTraffic}
+                    </span>
+                  )}
+                  <span className="text-[10px] px-2 py-0.5 rounded bg-[#0B1114] border border-[#1E2A31] text-slate-300">
+                    {(t.source ?? sourceUsed) === 'news' ? 'Google News' : 'Google Trends'}
                   </span>
-                )}
+                </div>
               </div>
               {t.newsTitle && (
                 <p className="text-xs text-slate-400 line-clamp-2">{t.newsTitle}</p>

@@ -49,7 +49,8 @@ contextBridge.exposeInMainWorld('fbgruposApi', {
       invoke('ai:askHelp', cfg, question, manualText, ctx),
   },
   trends: {
-    fetch: (country: string) => invoke('trends:fetch', country),
+    fetch: (country: string, options?: { query?: string; limit?: number; source?: string }) =>
+      invoke('trends:fetch', country, options),
     angle: (cfg: unknown, trendTitle: string, businessContext: string) =>
       invoke('trends:angle', cfg, trendTitle, businessContext),
   },
