@@ -74,6 +74,10 @@ Tus cuentas, grupos, campañas, programaciones, oportunidades e historial se gua
 - **Sin límite de cuentas:** Usa el botón superior o la tarjeta punteada **`Agregar otra cuenta`**.
 - **Sesión persistente:** Al iniciar sesión una vez con **`Entrar a Facebook`**, Chromium guarda las cookies en una partición independiente por cuenta (`persist:fb_<id>`), así que no tienes que volver a escribir tu contraseña.
 - **Accesos por cuenta:** Los cuadros **`Grupos →`** y **`Fanpages →`** activan esa cuenta y te llevan directo a sus destinos.
+- **Escudo de Cuotas Meta One y Salud de Cuenta:**
+  - Configura por cuenta el **Plan Meta One**: `Sin Meta One (2/mes)`, `Meta One / Custom` (límite editable, ej. `8/mes`) o `Ilimitado`.
+  - Configura la **Antigüedad**: `Nueva (<6m · 15/día)`, `Media (6–12m · 40/día)` o `Antigua (+1a · 80/día)`.
+  - Muestra contadores en vivo de **`Enlaces externos (mes)`** y **`Publicaciones hoy`**. Cuando se alcanza la cuota mensual, **Publicar** omite automáticamente los enlaces externos (no descuenta enlaces de **WhatsApp, Instagram ni Threads**).
 - **Botón `API`:** Permite conectar un token oficial de **Meta Graph API** para importar y publicar automáticamente en tus **Fanpages**.
 
 ### 3.5 `Grupos`
@@ -117,9 +121,21 @@ Tus cuentas, grupos, campañas, programaciones, oportunidades e historial se gua
 - Filtros por estado: **`Todos`**, **`Publicados`**, **`Pendiente de admin`**, **`Fallidos`**.
 - Botón **`Analista IA`:** Muestra mejores horarios, tasa de éxito por nicho y recomendaciones accionables.
 
-### 3.12 `Ajustes`
+### 3.12 `Anuncios Meta` (Biblioteca de Anuncios)
+- **Modos de búsqueda:** **`Palabra clave`**, **`Frase exacta`** o **`Anunciante / Página`** (con campo opcional para ID numérico de Fanpage).
+- **Variables de búsqueda:** País, Estado (*Activos / Inactivos / Todos*), Tipo de anuncio (incluye **`Personalizado…`**), Formato/Medio (*Imágenes / Videos / Memes / Solo texto*), Idioma, Rango de fechas (*Desde / Hasta*), Orden (*Más relevantes / Más impresiones*) y Plataformas (*Facebook / Instagram / Audience Network / Messenger*).
+- **Favoritos:** Botón **`Guardar en favoritos`** para guardar búsquedas en SQLite con botones **`Abrir`**, **`Copiar`** y eliminar.
+- **Analizador de copy con IA:** Pega un anuncio de referencia para desarmar su estructura y generar **3 variaciones originales con Spintax** con botón **`Usar en Publicar`**.
+
+### 3.13 `Ajustes`
 - Switches animados para guía visual en flujo asistido, notificación al finalizar y sonidos.
 - **Autodiagnóstico del sistema (`Ejecutar diagnóstico`):** Verifica SQLite, cuentas activas e Inteligencia IA.
+- **Manual de Usuario (`Abrir manual`):** Visor integrado con esta guía completa dentro de la aplicación.
+
+### 3.14 Burbuja de `Asistente FBGrupos`
+- Botón circular compacto en la esquina inferior derecha disponible desde cualquier pantalla (con **`×`** para ocultarla si no la necesitas).
+- **Con API Key:** Responde con IA usando este manual y el estado actual de tus cuentas/grupos/campañas.
+- **Sin API Key:** Responde al instante en **modo local gratuito** con respuestas clave del manual y botones de preguntas rápidas.
 
 ---
 
