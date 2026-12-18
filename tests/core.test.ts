@@ -388,6 +388,10 @@ describe('AI Client & Meta Graph helpers (F-09, F-12, F-13)', () => {
     const clean = auditPostAntiSpam('{Hola|Buenas} comparto información útil.', '', 2);
     expect(clean.risk).toBe('Bajo');
 
+    const aiPersonalized = auditPostAntiSpam('Texto base para muchos grupos.', 'https://a.com', 10, true, 2, true);
+    expect(aiPersonalized.score).toBe(100);
+    expect(aiPersonalized.risk).toBe('Bajo');
+
     const report = analyzePerformanceMetrics(
       [
         {

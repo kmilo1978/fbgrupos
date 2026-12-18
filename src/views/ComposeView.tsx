@@ -43,6 +43,8 @@ export const ComposeView: React.FC<ComposeViewProps> = ({
 }) => {
   const [text, setText] = useState(initialCampaign?.text ?? '');
   const [link, setLink] = useState(initialCampaign?.link ?? '');
+  const [extraLinksText, setExtraLinksText] = useState('');
+  const [randomOmitLink, setRandomOmitLink] = useState(false);
   const [commentText, setCommentText] = useState(initialCampaign?.commentText ?? '');
   const [media, setMedia] = useState<MediaItem[]>(initialCampaign?.media ?? []);
   const [destKind, setDestKind] = useState<DestinationKind>(
@@ -76,11 +78,28 @@ export const ComposeView: React.FC<ComposeViewProps> = ({
     [snapshot.destinations, destKind],
   );
 
+  const extraLinks = useMemo(
+    () =>
+      extraLinksText
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .filter((l) => /^https?:\/\//i.test(l)),
+    [extraLinksText],
+  );
+
   const previewText = useMemo(() => resolveSpintax(text, () => 0.1), [text]);
   const spintaxCount = useMemo(() => countSpintaxCombinations(text), [text]);
   const antiSpam = useMemo(
-    () => auditPostAntiSpam(text, link, selectedDestIds.length),
-    [text, link, selectedDestIds.length],
+    () =>
+      auditPostAntiSpam(
+        text,
+        link,
+        selectedDestIds.length,
+        useAi,
+        extraLinks.length,
+        randomOmitLink,
+      ),
+    [text, link, selectedDestIds.length, useAi, extraLinks.length, randomOmitLink],
   );
 
   const toggleDest = (id: string) => {
@@ -154,6 +173,8 @@ export const ComposeView: React.FC<ComposeViewProps> = ({
     const res = await bridge.jobs.start({
       text,
       link,
+      extraLinks,
+      randomOmitLink,
       commentText,
       destinationIds: selectedDestIds,
       accountIds: selectedAccountIds,
@@ -337,9 +358,22 @@ export const ComposeView: React.FC<ComposeViewProps> = ({
               type="url"
               value={link}
               onChange={(e) => setLink(e.target.value)}
-              placeholder="Enlace (opcional)"
+              placeholder="Enlace principal (opcional)"
               className="w-full bg-[#0B1114] border border-[#1E2A31] rounded-lg px-3 py-2 text-sm text-slate-100 focus:outline-none focus:border-emerald-500"
             />
+            <div className="space-y-2 bg-[#0B1114] border border-[#1E2A31] rounded-lg p-3">
+              <div className="flex items-center justify-between text-xs text-slate-300">
+                <span>Incluir enlace aleatoriamente (evita repetir en todos los grupos)</span>
+                <Switch checked={randomOmitLink} onChange={setRandomOmitLink} />
+              </div>
+              <textarea
+                rows={2}
+                value={extraLinksText}
+                onChange={(e) => setExtraLinksText(e.target.value)}
+                placeholder="Enlaces personalizados adicionales para rotar (uno por línea, opcional)…"
+                className="w-full bg-[#121A1F] border border-[#1E2A31] rounded-lg p-2 text-xs font-mono text-slate-200 focus:outline-none focus:border-emerald-500"
+              />
+            </div>
             <input
               type="text"
               value={commentText}
@@ -358,6 +392,11 @@ export const ComposeView: React.FC<ComposeViewProps> = ({
                     )}
                     Guardián Anti-Spam: {antiSpam.score}/100 ({antiSpam.risk})
                   </span>
+                  {useAi && (
+                    <span className="text-[11px] text-emerald-400">
+                      IA activa: variación única por destino
+                    </span>
+                  )}
                   {antiSpam.cleanedText !== text && (
                     <button
                       type="button"

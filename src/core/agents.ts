@@ -21,6 +21,9 @@ export function auditPostAntiSpam(
   text: string,
   link: string,
   destinationCount: number,
+  useAi = false,
+  extraLinksCount = 0,
+  randomOmitLink = false,
 ): AntiSpamReport {
   const warnings: string[] = [];
   let penalty = 0;
@@ -39,15 +42,18 @@ export function auditPostAntiSpam(
     }
   }
 
-  if (destinationCount > 3 && countSpintaxCombinations(text) <= 1) {
+  if (destinationCount > 3 && !useAi && countSpintaxCombinations(text) <= 1) {
     warnings.push(
-      `Publicar el mismo texto exacto en ${destinationCount} destinos aumenta el riesgo; usa {Spintax|variantes} o IA.`,
+      `Publicar el mismo texto exacto en ${destinationCount} destinos aumenta el riesgo; activa IA por destino o usa {Spintax|variantes}.`,
     );
     penalty += 20;
   }
 
-  if (link.trim() && destinationCount > 5) {
-    warnings.push('Muchos destinos con enlace directo; considera alternar sin enlace en algunos grupos.');
+  const totalLinks = (link.trim() ? 1 : 0) + extraLinksCount;
+  if (totalLinks === 1 && !randomOmitLink && destinationCount > 5) {
+    warnings.push(
+      'Mismo enlace en muchos destinos; agrega más enlaces personalizados o activa enlace aleatorio.',
+    );
     penalty += 10;
   }
 

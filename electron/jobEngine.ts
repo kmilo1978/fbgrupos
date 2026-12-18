@@ -11,6 +11,8 @@ export type AssistedOutcome = 'success' | 'pending_approval' | 'error';
 export interface PublishRequest {
   text: string;
   link?: string;
+  extraLinks?: string[];
+  randomOmitLink?: boolean;
   commentText?: string;
   destinationIds: string[];
   accountIds: string[];
@@ -193,6 +195,20 @@ export class JobEngine {
         }
       }
 
+      const linkPool = [req.link?.trim() || '', ...(req.extraLinks ?? []).map((l) => l.trim())].filter(
+        Boolean,
+      );
+      let chosenLink: string | undefined;
+      if (linkPool.length > 0) {
+        const omitThisTurn = Boolean(req.randomOmitLink) && Math.random() < 0.5;
+        if (!omitThisTurn) {
+          chosenLink = linkPool[i % linkPool.length];
+        }
+      }
+      if (chosenLink && !text.includes(chosenLink) && dest.kind === 'group') {
+        text = `${text}\n\n${chosenLink}`;
+      }
+
       this.emitState({ currentStep: `Procesando ${dest.name} (${i + 1}/${targets.length})…` });
 
       let outcome: AssistedOutcome = 'error';
@@ -206,7 +222,7 @@ export class JobEngine {
           dest.externalId || dest.id,
           acc.pageAccessToken,
           text,
-          req.link,
+          chosenLink,
         );
         outcome = res.ok ? 'success' : 'error';
         detail = res.ok ? `Publicado en Fanpage vía Graph API (ID: ${res.postId})` : (res.error ?? 'Error Graph API');
