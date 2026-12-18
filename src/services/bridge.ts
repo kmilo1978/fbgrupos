@@ -102,6 +102,9 @@ interface ElectronApi {
       accountId: string,
     ) => Promise<{ ok: boolean; url?: string; title?: string; error?: string }>;
     closeBrowser: (accountId: string) => Promise<{ ok: boolean }>;
+    scanVisibleGroups: (
+      accountId: string,
+    ) => Promise<{ ok: boolean; items: { name: string; url: string }[]; error?: string }>;
   };
   on: (channel: string, cb: (...args: unknown[]) => void) => () => void;
 }
@@ -409,6 +412,11 @@ export const bridge: ElectronApi = window.fbgruposApi ?? {
       error: 'Disponible en la aplicación de escritorio.',
     }),
     closeBrowser: async () => ({ ok: true }),
+    scanVisibleGroups: async () => ({
+      ok: false,
+      items: [],
+      error: 'Disponible en la aplicación de escritorio.',
+    }),
   },
   on: (channel, cb) => {
     if (channel === 'data:changed') {

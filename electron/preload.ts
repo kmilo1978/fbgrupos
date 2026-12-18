@@ -66,6 +66,7 @@ contextBridge.exposeInMainWorld('fbgruposApi', {
     getCurrentDestination: (accountId: string) =>
       invoke('fb:getCurrentDestination', accountId),
     closeBrowser: (accountId: string) => invoke('fb:closeBrowser', accountId),
+    scanVisibleGroups: (accountId: string) => invoke('fb:scanVisibleGroups', accountId),
   },
   on: (channel: string, cb: (...args: unknown[]) => void) => {
     const listener = (_event: Electron.IpcRendererEvent, ...args: unknown[]) => cb(...args);

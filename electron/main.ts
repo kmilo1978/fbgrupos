@@ -335,6 +335,45 @@ function registerIpc(): void {
     fbWindows.delete(accountId);
     return { ok: true };
   });
+
+  ipcMain.handle('fb:scanVisibleGroups', async (_e, accountId: string) => {
+    const win = fbWindows.get(accountId);
+    if (!win || win.isDestroyed()) {
+      return { ok: false, items: [], error: 'Primero abre Facebook y busca grupos.' };
+    }
+    try {
+      const items = (await win.webContents.executeJavaScript(`
+        (() => {
+          const skip = new Set(['feed', 'discover', 'joins', 'create', 'notifications', 'search']);
+          const seen = new Set();
+          const out = [];
+          const links = Array.from(document.querySelectorAll('a[href*="/groups/"]'));
+          for (const a of links) {
+            const href = a.getAttribute('href') || '';
+            const m = href.match(/^(?:https:\\/\\/[^/]+)?\\/groups\\/([^/?#]+)/i);
+            if (!m) continue;
+            const slug = m[1];
+            if (!slug || skip.has(slug.toLowerCase())) continue;
+            const cleanUrl = 'https://www.facebook.com/groups/' + slug;
+            if (seen.has(cleanUrl)) continue;
+            const rawText = (a.innerText || a.getAttribute('aria-label') || '').trim().split('\\n')[0].trim();
+            if (!rawText || rawText.length < 2) continue;
+            seen.add(cleanUrl);
+            out.push({ name: rawText.slice(0, 90), url: cleanUrl });
+            if (out.length >= 60) break;
+          }
+          return out;
+        })()
+      `)) as { name: string; url: string }[];
+      return { ok: true, items };
+    } catch (err) {
+      return {
+        ok: false,
+        items: [],
+        error: err instanceof Error ? err.message : 'No se pudieron leer los grupos visibles.',
+      };
+    }
+  });
 }
 
 app.whenReady().then(async () => {

@@ -27,6 +27,10 @@ export const GrowthView: React.FC<GrowthViewProps> = ({ snapshot, onRefresh }) =
   const [aiSuggestions, setAiSuggestions] = useState<string[]>([]);
   const [aiLoading, setAiLoading] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
+  const [joinQueue, setJoinQueue] = useState<{ name: string; url: string }[]>([]);
+  const [joinIndex, setJoinIndex] = useState<number>(-1);
+  const [joinStatusMsg, setJoinStatusMsg] = useState<string | null>(null);
+  const [waitingDelay, setWaitingDelay] = useState(false);
 
   const handleToggleSafeMode = (enabled: boolean) => {
     setSafeMode(enabled);
@@ -48,7 +52,8 @@ export const GrowthView: React.FC<GrowthViewProps> = ({ snapshot, onRefresh }) =
   const handleOpenSearch = async () => {
     if (!topic.trim()) return;
     const url = buildGroupSearchAssistUrl(topic);
-    await bridge.shell.openExternal(url);
+    await bridge.fb.openBrowser(snapshot.activeAccountId, url);
+    setJoinStatusMsg('Búsqueda abierta en Facebook. Haz scroll si quieres cargar más y pulsa "Escanear grupos de la búsqueda".');
     await bridge.data.appendLog({
       id: crypto.randomUUID(),
       kind: 'growth',
@@ -57,6 +62,72 @@ export const GrowthView: React.FC<GrowthViewProps> = ({ snapshot, onRefresh }) =
       createdAt: Date.now(),
     });
     await onRefresh();
+  };
+
+  const handleScanJoinQueue = async () => {
+    const res = await bridge.fb.scanVisibleGroups(snapshot.activeAccountId);
+    if (!res.ok) {
+      setJoinStatusMsg(res.error ?? 'Abre Facebook y busca un tema primero.');
+      return;
+    }
+    const existingUrls = new Set(
+      snapshot.destinations.filter((d) => d.kind === 'group').map((d) => d.url),
+    );
+    const fresh = res.items
+      .filter((g) => !existingUrls.has(g.url))
+      .slice(0, maxCount);
+    setJoinQueue(fresh);
+    setJoinIndex(fresh.length > 0 ? 0 : -1);
+    setJoinStatusMsg(
+      fresh.length > 0
+        ? `Cola lista con ${fresh.length} grupo(s) nuevos. Pulsa "Abrir siguiente grupo" para solicitar ingreso.`
+        : 'No se encontraron grupos nuevos fuera de tu lista actual.',
+    );
+    if (fresh.length > 0) {
+      await bridge.fb.openBrowser(snapshot.activeAccountId, fresh[0].url);
+    }
+  };
+
+  const handleMarkJoinedAndNext = async (joined: boolean) => {
+    const current = joinQueue[joinIndex];
+    if (!current) return;
+    if (joined) {
+      await bridge.data.saveDestination({
+        id: crypto.randomUUID(),
+        accountId: snapshot.activeAccountId,
+        kind: 'group',
+        name: current.name,
+        url: current.url,
+        niche: topic.trim(),
+        selected: true,
+        createdAt: Date.now(),
+      });
+      await bridge.data.appendLog({
+        id: crypto.randomUUID(),
+        kind: 'growth',
+        status: 'success',
+        destinationName: current.name,
+        message: `Solicitud de ingreso enviada y grupo agregado: ${current.name}`,
+        createdAt: Date.now(),
+      });
+      await onRefresh();
+    }
+
+    const nextIdx = joinIndex + 1;
+    if (nextIdx >= joinQueue.length) {
+      setJoinIndex(-1);
+      setJoinQueue([]);
+      setJoinStatusMsg('Cola de solicitudes finalizada.');
+      return;
+    }
+
+    setWaitingDelay(true);
+    setJoinStatusMsg(`Esperando pausa segura (${delaySeconds}s) antes del siguiente grupo…`);
+    await new Promise((r) => setTimeout(r, Math.min(delaySeconds, 5) * 1000));
+    setWaitingDelay(false);
+    setJoinIndex(nextIdx);
+    setJoinStatusMsg(`Grupo ${nextIdx + 1}/${joinQueue.length}: ${joinQueue[nextIdx].name}`);
+    await bridge.fb.openBrowser(snapshot.activeAccountId, joinQueue[nextIdx].url);
   };
 
   const handleLeaveSelected = async (id: string, name: string, url: string) => {
@@ -133,15 +204,70 @@ export const GrowthView: React.FC<GrowthViewProps> = ({ snapshot, onRefresh }) =
             />
           </div>
 
-          <button
-            type="button"
-            disabled={!topic.trim()}
-            onClick={handleOpenSearch}
-            className="w-full inline-flex items-center justify-center gap-2 py-2.5 rounded-lg bg-emerald-500 disabled:opacity-40 text-slate-950 text-xs font-semibold"
-          >
-            <ExternalLink className="w-4 h-4" />
-            Buscar grupos en Facebook
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              disabled={!topic.trim()}
+              onClick={handleOpenSearch}
+              className="flex-1 inline-flex items-center justify-center gap-2 py-2.5 px-3 rounded-lg bg-[#0B1114] border border-[#1E2A31] disabled:opacity-40 text-slate-200 text-xs font-semibold"
+            >
+              <ExternalLink className="w-4 h-4 text-emerald-400" />
+              1. Buscar grupos en FB
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleScanJoinQueue()}
+              className="flex-1 inline-flex items-center justify-center gap-2 py-2.5 px-3 rounded-lg bg-emerald-500 text-slate-950 text-xs font-semibold"
+            >
+              <Search className="w-4 h-4" />
+              2. Escanear y armar cola de unión
+            </button>
+          </div>
+
+          {joinStatusMsg && (
+            <div className="text-xs text-emerald-300 bg-[#0B1114] border border-[#1E2A31] rounded-lg px-3 py-2">
+              {joinStatusMsg}
+            </div>
+          )}
+
+          {joinIndex >= 0 && joinQueue[joinIndex] && (
+            <div className="bg-[#0B1114] border border-emerald-500/40 rounded-lg p-3 space-y-2.5">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-semibold text-white">
+                  Solicitud {joinIndex + 1}/{joinQueue.length}: {joinQueue[joinIndex].name}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setJoinIndex(-1);
+                    setJoinQueue([]);
+                    setJoinStatusMsg('Cola de solicitudes detenida.');
+                  }}
+                  className="text-red-400 hover:underline"
+                >
+                  Detener cola
+                </button>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  disabled={waitingDelay}
+                  onClick={() => void handleMarkJoinedAndNext(true)}
+                  className="px-3 py-1.5 rounded-lg bg-emerald-500 disabled:opacity-40 text-slate-950 text-xs font-semibold"
+                >
+                  Solicitud enviada + Guardar grupo
+                </button>
+                <button
+                  type="button"
+                  disabled={waitingDelay}
+                  onClick={() => void handleMarkJoinedAndNext(false)}
+                  className="px-3 py-1.5 rounded-lg bg-[#121A1F] border border-[#1E2A31] text-slate-300 text-xs"
+                >
+                  Omitir → Siguiente
+                </button>
+              </div>
+            </div>
+          )}
         </div>
 
         <div className="bg-[#121A1F] border border-[#1E2A31] rounded-xl p-5 space-y-4">

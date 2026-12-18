@@ -37,6 +37,7 @@ export const DestinationsView: React.FC<DestinationsViewProps> = ({
   const [relatedQueries, setRelatedQueries] = useState<string[]>([]);
   const [randomSelectCount, setRandomSelectCount] = useState(10);
   const [autoRunning, setAutoRunning] = useState(false);
+  const [scannedGroups, setScannedGroups] = useState<{ name: string; url: string; checked: boolean }[]>([]);
   const [viralCaption, setViralCaption] = useState(snapshot.viralConfig.caption);
   const [viralInterval, setViralInterval] = useState(snapshot.viralConfig.intervalMinutes);
   const [viralImages, setViralImages] = useState<MediaItem[]>(snapshot.viralConfig.images);
@@ -418,6 +419,85 @@ export const DestinationsView: React.FC<DestinationsViewProps> = ({
                   Seleccionar al azar
                 </button>
               </div>
+            </div>
+          )}
+          {discoveryMode !== 'manual' && (
+            <div className="pt-2 border-t border-[#1E2A31] space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[11px] text-slate-400">
+                  Cuando veas grupos en la ventana de Facebook, escanéalos para agregarlos en lote:
+                </span>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const res = await bridge.fb.scanVisibleGroups(snapshot.activeAccountId);
+                    if (!res.ok) {
+                      setFbFeedback(res.error ?? 'No se pudieron escanear grupos.');
+                      return;
+                    }
+                    setScannedGroups(res.items.map((x) => ({ ...x, checked: true })));
+                    setFbFeedback(`Se detectaron ${res.items.length} grupo(s) visibles en Facebook.`);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0B1114] border border-emerald-500/40 text-xs text-emerald-400"
+                >
+                  <Search className="w-3.5 h-3.5" />
+                  Escanear grupos visibles en FB
+                </button>
+              </div>
+              {scannedGroups.length > 0 && (
+                <div className="bg-[#0B1114] border border-[#1E2A31] rounded-lg p-3 space-y-2">
+                  <div className="max-h-40 overflow-y-auto space-y-1">
+                    {scannedGroups.map((sg, idx) => (
+                      <label key={sg.url} className="flex items-center gap-2 text-xs text-slate-200 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={sg.checked}
+                          onChange={(e) =>
+                            setScannedGroups((prev) =>
+                              prev.map((item, i) => (i === idx ? { ...item, checked: e.target.checked } : item)),
+                            )
+                          }
+                          className="accent-emerald-500"
+                        />
+                        <span className="truncate">{sg.name}</span>
+                      </label>
+                    ))}
+                  </div>
+                  <div className="flex flex-wrap justify-end gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setScannedGroups([])}
+                      className="px-2.5 py-1 text-xs text-slate-400"
+                    >
+                      Limpiar
+                    </button>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const chosen = scannedGroups.filter((g) => g.checked);
+                        for (const g of chosen) {
+                          await bridge.data.saveDestination({
+                            id: crypto.randomUUID(),
+                            accountId: snapshot.activeAccountId,
+                            kind: 'group',
+                            name: g.name,
+                            url: g.url,
+                            niche: relatedTopic.trim(),
+                            selected: true,
+                            createdAt: Date.now(),
+                          });
+                        }
+                        setScannedGroups([]);
+                        setFbFeedback(`Se agregaron ${chosen.length} grupo(s) a tu lista.`);
+                        await onRefresh();
+                      }}
+                      className="px-3 py-1.5 rounded-lg bg-emerald-500 text-slate-950 text-xs font-semibold"
+                    >
+                      Agregar {scannedGroups.filter((g) => g.checked).length} a Mis Grupos
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </div>
