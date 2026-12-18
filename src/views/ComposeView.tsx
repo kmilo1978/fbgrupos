@@ -24,6 +24,7 @@ import { bridge } from '../services/bridge';
 import type { Campaign, DestinationKind, JobState, MediaItem, NavTabId } from '../core/types';
 import { countSpintaxCombinations, resolveSpintax } from '../core/spintax';
 import { auditPostAntiSpam } from '../core/agents';
+import { computeAccountUsage } from '../core/metaQuotas';
 import { Switch } from '../components/Switch';
 
 interface ComposeViewProps {
@@ -102,6 +103,19 @@ export const ComposeView: React.FC<ComposeViewProps> = ({
       ),
     [text, link, selectedDestIds.length, useAi, extraLinks.length, randomOmitLink],
   );
+
+  const accountWarnings = useMemo(() => {
+    const warnings: string[] = [];
+    for (const id of selectedAccountIds) {
+      const acc = snapshot.accounts.find((a) => a.id === id);
+      if (!acc) continue;
+      const usage = computeAccountUsage(acc, snapshot.activityLogs);
+      if (usage.warning) {
+        warnings.push(`${acc.name}: ${usage.warning}`);
+      }
+    }
+    return warnings;
+  }, [selectedAccountIds, snapshot.accounts, snapshot.activityLogs]);
 
   const toggleDest = (id: string) => {
     setSelectedDestIds((prev) =>
@@ -266,6 +280,14 @@ export const ComposeView: React.FC<ComposeViewProps> = ({
       {feedback && (
         <div className="bg-[#121A1F] border border-emerald-500/40 text-emerald-300 text-sm px-4 py-2.5 rounded-lg">
           {feedback}
+        </div>
+      )}
+
+      {accountWarnings.length > 0 && (
+        <div className="bg-amber-950/30 border border-amber-500/40 text-amber-300 text-xs px-4 py-2.5 rounded-lg space-y-1">
+          {accountWarnings.map((w) => (
+            <div key={w}>{w}</div>
+          ))}
         </div>
       )}
 

@@ -4,6 +4,11 @@ import { resolveSpintax } from '../src/core/spintax';
 import { generateAiVariant } from '../src/core/aiClient';
 import { publishToPageGraphApi } from '../src/core/metaGraph';
 import { computeJitterDelayMs, shuffleArray } from '../src/core/relatedGroups';
+import {
+  computeAccountUsage,
+  extractExternalUrls,
+  stripExternalLinks,
+} from '../src/core/metaQuotas';
 import type { Account, Campaign, Destination, JobState, ScheduledJob, ViralConfig } from '../src/core/types';
 
 export type AssistedOutcome = 'success' | 'pending_approval' | 'error';
@@ -205,9 +210,26 @@ export class JobEngine {
           chosenLink = linkPool[i % linkPool.length];
         }
       }
+
+      const usage = acc ? computeAccountUsage(acc, this.store.listActivityLogs()) : null;
+      if (usage?.linkQuotaReached && extractExternalUrls(text, chosenLink).length > 0) {
+        text = stripExternalLinks(text);
+        if (chosenLink && extractExternalUrls('', chosenLink).length > 0) {
+          chosenLink = undefined;
+        }
+        this.log(
+          'publish',
+          'warn',
+          dest.name,
+          acc?.name,
+          `Cuota mensual Meta One alcanzada (${usage.monthlyExternalLinks}/${usage.monthlyLinkLimit}): enlace externo omitido automáticamente.`,
+        );
+      }
+
       if (chosenLink && !text.includes(chosenLink) && dest.kind === 'group') {
         text = `${text}\n\n${chosenLink}`;
       }
+      const postHasExternalLink = !req.dryRun && extractExternalUrls(text, chosenLink).length > 0;
 
       this.emitState({ currentStep: `Procesando ${dest.name} (${i + 1}/${targets.length})…` });
 
@@ -250,7 +272,14 @@ export class JobEngine {
               : 'Omitida o cancelada en flujo asistido.';
       }
 
-      this.log('publish', req.dryRun ? 'info' : outcome, dest.name, acc?.name, detail);
+      this.log(
+        'publish',
+        req.dryRun ? 'info' : outcome,
+        dest.name,
+        acc?.name,
+        detail,
+        postHasExternalLink && (outcome === 'success' || outcome === 'pending_approval'),
+      );
 
       this.emitState({
         completed: i + 1,
@@ -386,6 +415,7 @@ export class JobEngine {
     destinationName: string | undefined,
     accountName: string | undefined,
     message: string,
+    hasExternalLink = false,
   ): void {
     this.store.appendActivityLog({
       id: crypto.randomUUID(),
@@ -393,6 +423,7 @@ export class JobEngine {
       status,
       destinationName,
       accountName,
+      hasExternalLink,
       message,
       createdAt: Date.now(),
     });

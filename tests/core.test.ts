@@ -34,6 +34,11 @@ import {
 } from '../src/core/agents';
 import { answerHelpLocally, askSystemAssistant } from '../src/core/helpAssistant';
 import { buildAdLibraryUrl } from '../src/core/adLibrary';
+import {
+  computeAccountUsage,
+  isMetaInternalLink,
+  stripExternalLinks,
+} from '../src/core/metaQuotas';
 import { SqliteStore } from '../electron/db';
 import { createScheduledJobRecord, JobEngine } from '../electron/jobEngine';
 
@@ -522,5 +527,53 @@ describe('AI Client & Meta Graph helpers (F-09, F-12, F-13)', () => {
     expect(customUrl).toContain('ad_type=all');
     expect(customUrl).toContain('search_type=keyword_exact_phrase');
     expect(customUrl).toContain('salud');
+  });
+
+  it('tracks Meta One monthly external link quota and strips external links while keeping WhatsApp/IG', () => {
+    expect(isMetaInternalLink('https://wa.me/573001234567')).toBe(true);
+    expect(isMetaInternalLink('https://instagram.com/mitienda')).toBe(true);
+    expect(isMetaInternalLink('https://miweb.com/oferta')).toBe(false);
+
+    expect(stripExternalLinks('Mira https://miweb.com y escríbeme https://wa.me/57300')).toBe(
+      'Mira y escríbeme https://wa.me/57300',
+    );
+
+    const now = Date.now();
+    const usage = computeAccountUsage(
+      {
+        id: 'a1',
+        name: 'Cuenta Free',
+        authMode: 'assisted',
+        status: 'connected',
+        metaPlan: 'free',
+        maturity: 'new',
+        createdAt: now,
+      },
+      [
+        {
+          id: 'l1',
+          kind: 'publish',
+          status: 'success',
+          accountName: 'Cuenta Free',
+          hasExternalLink: true,
+          message: 'Post 1',
+          createdAt: now,
+        },
+        {
+          id: 'l2',
+          kind: 'publish',
+          status: 'pending_approval',
+          accountName: 'Cuenta Free',
+          hasExternalLink: true,
+          message: 'Post 2',
+          createdAt: now,
+        },
+      ],
+      now,
+    );
+    expect(usage.monthlyExternalLinks).toBe(2);
+    expect(usage.linkQuotaReached).toBe(true);
+    expect(usage.dailyPostLimit).toBe(15);
+    expect(usage.warning).toContain('2/2');
   });
 });

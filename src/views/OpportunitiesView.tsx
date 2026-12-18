@@ -15,6 +15,7 @@ import type { AppSnapshot } from '../services/bridge';
 import { bridge } from '../services/bridge';
 import { buildRandomSearchUrl, buildUtmUrl } from '../core/opportunities';
 import { findFollowUpCandidates, generateFollowUpMessage } from '../core/agents';
+import { computeAccountUsage, isMetaInternalLink } from '../core/metaQuotas';
 import type { OpportunityItem, OpportunityStatus, OpportunityTargetKind } from '../core/types';
 import { Switch } from '../components/Switch';
 
@@ -49,6 +50,12 @@ export const OpportunitiesView: React.FC<OpportunitiesViewProps> = ({
   const followUpCandidates = useMemo(
     () => findFollowUpCandidates(snapshot.opportunities ?? [], followUpMinHours),
     [snapshot.opportunities, followUpMinHours],
+  );
+
+  const activeAccount = snapshot.accounts.find((a) => a.id === snapshot.activeAccountId);
+  const activeUsage = useMemo(
+    () => (activeAccount ? computeAccountUsage(activeAccount, snapshot.activityLogs) : null),
+    [activeAccount, snapshot.activityLogs],
   );
 
   const keywords = snapshot.opportunityKeywords ?? [];
@@ -352,6 +359,11 @@ export const OpportunitiesView: React.FC<OpportunitiesViewProps> = ({
               {utmPreview && (
                 <div className="text-[11px] font-mono text-emerald-300 bg-[#0B1114] border border-[#1E2A31] rounded-lg p-2.5 break-all">
                   {utmPreview}
+                </div>
+              )}
+              {activeUsage?.linkQuotaReached && baseUrl.trim() && !isMetaInternalLink(baseUrl) && (
+                <div className="text-[11px] text-amber-300 bg-amber-950/30 border border-amber-500/30 rounded-lg p-2.5">
+                  Cuota mensual Meta One alcanzada ({activeUsage.monthlyExternalLinks}/{activeUsage.monthlyLinkLimit}). Apaga el enlace o usa uno de WhatsApp/Instagram.
                 </div>
               )}
             </div>

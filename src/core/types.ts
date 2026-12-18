@@ -15,6 +15,8 @@ export type NavTabId =
 
 export type AuthMode = 'graph_api' | 'assisted';
 export type DestinationKind = 'group' | 'page';
+export type MetaPlanType = 'free' | 'custom' | 'unlimited';
+export type AccountMaturity = 'new' | 'growing' | 'established';
 
 export interface Account {
   id: string;
@@ -22,6 +24,9 @@ export interface Account {
   authMode: AuthMode;
   status: 'connected' | 'disconnected';
   pageAccessToken?: string;
+  metaPlan?: MetaPlanType;
+  monthlyLinkLimit?: number;
+  maturity?: AccountMaturity;
   createdAt: number;
 }
 
@@ -94,6 +99,7 @@ export interface ActivityLog {
   status: 'success' | 'pending_approval' | 'error' | 'info' | 'warn';
   destinationName?: string;
   accountName?: string;
+  hasExternalLink?: boolean;
   message: string;
   createdAt: number;
 }

@@ -103,6 +103,9 @@ export class SqliteStore {
         auth_mode TEXT NOT NULL DEFAULT 'assisted',
         status TEXT NOT NULL DEFAULT 'disconnected',
         page_access_token TEXT DEFAULT '',
+        meta_plan TEXT DEFAULT 'free',
+        monthly_link_limit INTEGER DEFAULT 2,
+        maturity TEXT DEFAULT 'growing',
         created_at INTEGER NOT NULL
       );
       CREATE TABLE IF NOT EXISTS destinations (
@@ -161,6 +164,7 @@ export class SqliteStore {
         status TEXT NOT NULL,
         destination_name TEXT,
         account_name TEXT,
+        has_external_link INTEGER DEFAULT 0,
         message TEXT NOT NULL,
         created_at INTEGER NOT NULL
       );
@@ -190,6 +194,26 @@ export class SqliteStore {
       this.db.run("ALTER TABLE destinations ADD COLUMN niche TEXT DEFAULT ''");
     } catch {
       // Column already exists
+    }
+    try {
+      this.db.run("ALTER TABLE accounts ADD COLUMN meta_plan TEXT DEFAULT 'free'");
+    } catch {
+      // exists
+    }
+    try {
+      this.db.run('ALTER TABLE accounts ADD COLUMN monthly_link_limit INTEGER DEFAULT 2');
+    } catch {
+      // exists
+    }
+    try {
+      this.db.run("ALTER TABLE accounts ADD COLUMN maturity TEXT DEFAULT 'growing'");
+    } catch {
+      // exists
+    }
+    try {
+      this.db.run('ALTER TABLE activity_logs ADD COLUMN has_external_link INTEGER DEFAULT 0');
+    } catch {
+      // exists
     }
 
     const countRes = this.db.exec('SELECT COUNT(*) FROM accounts');
@@ -249,6 +273,9 @@ export class SqliteStore {
         authMode: (r.auth_mode as Account['authMode']) || 'assisted',
         status: (r.status as Account['status']) || 'disconnected',
         pageAccessToken: String(r.page_access_token ?? ''),
+        metaPlan: (r.meta_plan as Account['metaPlan']) || 'free',
+        monthlyLinkLimit: r.monthly_link_limit != null ? Number(r.monthly_link_limit) : 2,
+        maturity: (r.maturity as Account['maturity']) || 'growing',
         createdAt: Number(r.created_at),
       }),
     );
@@ -256,14 +283,27 @@ export class SqliteStore {
 
   upsertAccount(acc: Account): void {
     this.db.run(
-      `INSERT INTO accounts (id, name, auth_mode, status, page_access_token, created_at)
-       VALUES (?, ?, ?, ?, ?, ?)
+      `INSERT INTO accounts (id, name, auth_mode, status, page_access_token, meta_plan, monthly_link_limit, maturity, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(id) DO UPDATE SET
          name = excluded.name,
          auth_mode = excluded.auth_mode,
          status = excluded.status,
-         page_access_token = excluded.page_access_token`,
-      [acc.id, acc.name, acc.authMode, acc.status, acc.pageAccessToken ?? '', acc.createdAt],
+         page_access_token = excluded.page_access_token,
+         meta_plan = excluded.meta_plan,
+         monthly_link_limit = excluded.monthly_link_limit,
+         maturity = excluded.maturity`,
+      [
+        acc.id,
+        acc.name,
+        acc.authMode,
+        acc.status,
+        acc.pageAccessToken ?? '',
+        acc.metaPlan ?? 'free',
+        acc.monthlyLinkLimit ?? 2,
+        acc.maturity ?? 'growing',
+        acc.createdAt,
+      ],
     );
     this.persist();
   }
@@ -513,6 +553,7 @@ export class SqliteStore {
       status: r.status as ActivityLog['status'],
       destinationName: r.destination_name ? String(r.destination_name) : undefined,
       accountName: r.account_name ? String(r.account_name) : undefined,
+      hasExternalLink: Number(r.has_external_link ?? 0) === 1,
       message: String(r.message),
       createdAt: Number(r.created_at),
     }));
@@ -520,14 +561,15 @@ export class SqliteStore {
 
   appendActivityLog(log: ActivityLog): void {
     this.db.run(
-      `INSERT INTO activity_logs (id, kind, status, destination_name, account_name, message, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO activity_logs (id, kind, status, destination_name, account_name, has_external_link, message, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         log.id,
         log.kind,
         log.status,
         log.destinationName ?? null,
         log.accountName ?? null,
+        log.hasExternalLink ? 1 : 0,
         log.message,
         log.createdAt,
       ],

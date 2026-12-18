@@ -2,7 +2,8 @@ import React, { useState } from 'react';
 import { Plus, Trash2, Pencil, CheckCircle2, KeyRound, Globe } from 'lucide-react';
 import type { AppSnapshot } from '../services/bridge';
 import { bridge } from '../services/bridge';
-import type { Account, NavTabId } from '../core/types';
+import type { Account, AccountMaturity, MetaPlanType, NavTabId } from '../core/types';
+import { computeAccountUsage } from '../core/metaQuotas';
 
 interface AccountsViewProps {
   snapshot: AppSnapshot;
@@ -120,6 +121,7 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
           const groups = accGroups.length;
           const pages = accPages.length;
           const isActive = snapshot.activeAccountId === acc.id;
+          const usage = computeAccountUsage(acc, snapshot.activityLogs);
 
           return (
             <div
@@ -211,6 +213,89 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
                   </div>
                 </div>
               )}
+
+              <div className="bg-[#0B1114] border border-[#1E2A31] rounded-lg p-3 space-y-2.5 text-[11px]">
+                <div className="flex items-center justify-between">
+                  <span className="text-slate-400">Enlaces externos (mes)</span>
+                  <span
+                    className={`font-mono font-semibold ${
+                      usage.linkQuotaReached ? 'text-red-400' : 'text-emerald-400'
+                    }`}
+                  >
+                    {usage.monthlyExternalLinks} / {usage.monthlyLinkLimit ?? '∞'}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-slate-400">Publicaciones hoy</span>
+                  <span
+                    className={`font-mono font-semibold ${
+                      usage.dailyLimitReached ? 'text-amber-300' : 'text-slate-200'
+                    }`}
+                  >
+                    {usage.dailyPosts} / {usage.dailyPostLimit}
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 gap-2 pt-1">
+                  <select
+                    value={acc.metaPlan ?? 'free'}
+                    onChange={async (e) => {
+                      const plan = e.target.value as MetaPlanType;
+                      await bridge.data.saveAccount({
+                        ...acc,
+                        metaPlan: plan,
+                        monthlyLinkLimit:
+                          plan === 'free' ? 2 : plan === 'custom' ? (acc.monthlyLinkLimit ?? 8) : undefined,
+                      });
+                      await onRefresh();
+                    }}
+                    className="bg-[#121A1F] border border-[#1E2A31] rounded px-2 py-1 text-[11px] text-slate-200"
+                    title="Plan Meta One / límite mensual de enlaces"
+                  >
+                    <option value="free">Sin Meta One (2/mes)</option>
+                    <option value="custom">Meta One / Custom</option>
+                    <option value="unlimited">Ilimitado</option>
+                  </select>
+                  <select
+                    value={acc.maturity ?? 'growing'}
+                    onChange={async (e) => {
+                      await bridge.data.saveAccount({
+                        ...acc,
+                        maturity: e.target.value as AccountMaturity,
+                      });
+                      await onRefresh();
+                    }}
+                    className="bg-[#121A1F] border border-[#1E2A31] rounded px-2 py-1 text-[11px] text-slate-200"
+                    title="Antigüedad de la cuenta"
+                  >
+                    <option value="new">Nueva (&lt;6m · 15/día)</option>
+                    <option value="growing">Media (6-12m · 40/día)</option>
+                    <option value="established">Antigua (+1a · 80/día)</option>
+                  </select>
+                </div>
+                {(acc.metaPlan ?? 'free') === 'custom' && (
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-slate-400">Límite enlaces/mes:</span>
+                    <input
+                      type="number"
+                      min={0}
+                      value={acc.monthlyLinkLimit ?? 8}
+                      onChange={async (e) => {
+                        await bridge.data.saveAccount({
+                          ...acc,
+                          monthlyLinkLimit: Number(e.target.value) || 0,
+                        });
+                        await onRefresh();
+                      }}
+                      className="w-16 bg-[#121A1F] border border-[#1E2A31] rounded px-2 py-0.5 text-right font-mono text-white"
+                    />
+                  </div>
+                )}
+                {usage.warning && (
+                  <div className="text-[10px] text-amber-300 bg-amber-950/30 border border-amber-500/30 rounded px-2 py-1.5">
+                    {usage.warning}
+                  </div>
+                )}
+              </div>
 
               <div className="flex flex-wrap gap-2">
                 <button
