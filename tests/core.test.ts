@@ -120,7 +120,7 @@ describe('JobEngine, Scheduler & Viral Mode (F-05, F-10, F-11)', () => {
       dryRun: true,
     });
     expect(res.ok).toBe(true);
-    expect(store.listActivityLogs().some((l) => l.status === 'success')).toBe(true);
+    expect(store.listActivityLogs().some((l) => l.status === 'info')).toBe(true);
 
     // Viral rotation
     engine.startViral({

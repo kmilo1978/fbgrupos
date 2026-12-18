@@ -199,8 +199,8 @@ export class JobEngine {
       let detail = '';
 
       if (req.dryRun) {
-        outcome = 'success';
-        detail = `Simulación (cuenta: ${acc?.name ?? 'principal'}) completada.`;
+        outcome = 'info' as unknown as AssistedOutcome;
+        detail = `Simulación (modo prueba — NO publicado en Facebook · cuenta: ${acc?.name ?? 'principal'}).`;
       } else if (dest.kind === 'page' && acc?.authMode === 'graph_api' && acc.pageAccessToken) {
         const res = await publishToPageGraphApi(
           dest.externalId || dest.id,
@@ -234,12 +234,14 @@ export class JobEngine {
               : 'Omitida o cancelada en flujo asistido.';
       }
 
-      this.log('publish', outcome, dest.name, acc?.name, detail);
+      this.log('publish', req.dryRun ? 'info' : outcome, dest.name, acc?.name, detail);
 
       this.emitState({
         completed: i + 1,
-        succeeded: this.state.succeeded + (outcome === 'success' || outcome === 'pending_approval' ? 1 : 0),
-        failed: this.state.failed + (outcome === 'error' ? 1 : 0),
+        succeeded:
+          this.state.succeeded +
+          (!req.dryRun && (outcome === 'success' || outcome === 'pending_approval') ? 1 : 0),
+        failed: this.state.failed + (!req.dryRun && outcome === 'error' ? 1 : 0),
       });
 
       if (i < targets.length - 1 && !this.stopped) {

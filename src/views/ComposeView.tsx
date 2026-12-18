@@ -62,7 +62,7 @@ export const ComposeView: React.FC<ComposeViewProps> = ({
   const [rotateAccounts, setRotateAccounts] = useState(false);
   const [shuffleOrder, setShuffleOrder] = useState(false);
   const [randomDelayJitter, setRandomDelayJitter] = useState(true);
-  const [dryRun, setDryRun] = useState(true);
+  const [dryRun, setDryRun] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [scheduleModalOpen, setScheduleModalOpen] = useState(false);
   const [scheduleAt, setScheduleAt] = useState(() => {
@@ -610,10 +610,14 @@ export const ComposeView: React.FC<ComposeViewProps> = ({
                 type="button"
                 onClick={handleLaunch}
                 disabled={selectedDestIds.length === 0 || !text.trim()}
-                className="w-full inline-flex items-center justify-center gap-2 py-2.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 text-slate-950 text-sm font-semibold transition-colors"
+                className={`w-full inline-flex items-center justify-center gap-2 py-2.5 rounded-lg disabled:opacity-40 text-sm font-semibold transition-colors ${
+                  dryRun
+                    ? 'bg-amber-500 hover:bg-amber-400 text-slate-950'
+                    : 'bg-emerald-500 hover:bg-emerald-400 text-slate-950'
+                }`}
               >
                 <Send className="w-4 h-4" />
-                Lanzar ahora
+                {dryRun ? 'Simular envío (Modo prueba)' : 'Lanzar ahora'}
               </button>
             )}
 
