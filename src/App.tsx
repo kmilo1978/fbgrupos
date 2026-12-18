@@ -9,6 +9,7 @@ import { DestinationsView } from './views/DestinationsView';
 import { ScheduleView } from './views/ScheduleView';
 import { GrowthView } from './views/GrowthView';
 import { OpportunitiesView } from './views/OpportunitiesView';
+import { AdLibraryView } from './views/AdLibraryView';
 import { AiView } from './views/AiView';
 import { ActivityView } from './views/ActivityView';
 import { SettingsView } from './views/SettingsView';
@@ -158,6 +159,31 @@ export function App() {
             )}
             {activeTab === 'opportunities' && (
               <OpportunitiesView snapshot={snapshot} onRefresh={refresh} />
+            )}
+            {activeTab === 'ad_library' && (
+              <AdLibraryView
+                snapshot={snapshot}
+                onUseInCompose={(text) => {
+                  const now = Date.now();
+                  setEditingCampaign({
+                    id: crypto.randomUUID(),
+                    name: 'Inspirada en Ad Library',
+                    text,
+                    link: '',
+                    commentText: '',
+                    media: [],
+                    destinationKind: 'group',
+                    destinationIds: [],
+                    accountIds: [snapshot.activeAccountId],
+                    delaySeconds: 60,
+                    parallelAccounts: false,
+                    useAi: false,
+                    createdAt: now,
+                    updatedAt: now,
+                  });
+                  setActiveTab('compose');
+                }}
+              />
             )}
             {activeTab === 'ai' && <AiView snapshot={snapshot} onRefresh={refresh} />}
             {activeTab === 'activity' && (

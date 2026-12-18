@@ -33,6 +33,7 @@ import {
   findFollowUpCandidates,
 } from '../src/core/agents';
 import { answerHelpLocally, askSystemAssistant } from '../src/core/helpAssistant';
+import { buildAdLibraryUrl } from '../src/core/adLibrary';
 import { SqliteStore } from '../electron/db';
 import { createScheduledJobRecord, JobEngine } from '../electron/jobEngine';
 
@@ -466,5 +467,28 @@ describe('AI Client & Meta Graph helpers (F-09, F-12, F-13)', () => {
     );
     expect(localRes.source).toBe('local');
     expect(localRes.answer).toContain('Ajustes');
+  });
+
+  it('builds Meta Ad Library URLs with advanced search variables', () => {
+    const url = buildAdLibraryUrl({
+      query: 'ortodoncia',
+      country: 'CO',
+      activeStatus: 'active',
+      adType: 'all',
+      mediaType: 'video',
+      platforms: ['facebook', 'instagram'],
+      language: 'es',
+      startDateMin: '2026-01-01',
+      startDateMax: '2026-12-01',
+      sortMode: 'total_impressions',
+    });
+    expect(url).toContain('facebook.com/ads/library');
+    expect(url).toContain('q=ortodoncia');
+    expect(url).toContain('country=CO');
+    expect(url).toContain('media_type=video');
+    expect(url).toContain('publisher_platforms%5B0%5D=facebook');
+    expect(url).toContain('content_languages%5B0%5D=es');
+    expect(url).toContain('start_date%5Bmin%5D=2026-01-01');
+    expect(url).toContain('total_impressions');
   });
 });
