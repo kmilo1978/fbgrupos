@@ -490,5 +490,19 @@ describe('AI Client & Meta Graph helpers (F-09, F-12, F-13)', () => {
     expect(url).toContain('content_languages%5B0%5D=es');
     expect(url).toContain('start_date%5Bmin%5D=2026-01-01');
     expect(url).toContain('total_impressions');
+
+    const customUrl = buildAdLibraryUrl({
+      query: 'clínica',
+      country: 'CO',
+      activeStatus: 'active',
+      adType: 'custom',
+      customAdType: 'salud',
+      mediaType: 'all',
+      platforms: ['facebook'],
+      language: 'es',
+      sortMode: 'relevancy_monthly_grouped',
+    });
+    expect(customUrl).toContain('ad_type=all');
+    expect(customUrl).toContain('salud');
   });
 });

@@ -48,6 +48,7 @@ export const AdLibraryView: React.FC<AdLibraryViewProps> = ({
     country: 'CO',
     activeStatus: 'active',
     adType: 'all',
+    customAdType: '',
     mediaType: 'all',
     platforms: ['facebook', 'instagram'],
     language: 'es',
@@ -145,7 +146,17 @@ export const AdLibraryView: React.FC<AdLibraryViewProps> = ({
               <option value="employment">Empleo</option>
               <option value="credit">Crédito</option>
               <option value="political_and_issue_ads">Políticos / Sociales</option>
+              <option value="custom">Personalizado…</option>
             </select>
+            {params.adType === 'custom' && (
+              <input
+                type="text"
+                value={params.customAdType ?? ''}
+                onChange={(e) => setParams({ ...params, customAdType: e.target.value })}
+                placeholder="Ej. salud, restaurantes, cursos…"
+                className="mt-2 w-full bg-[#0B1114] border border-emerald-500/40 rounded-lg px-2.5 py-1.5 text-xs text-slate-100"
+              />
+            )}
           </div>
 
           <div>

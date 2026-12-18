@@ -4,7 +4,8 @@ export interface AdLibrarySearchParams {
   query: string;
   country: string;
   activeStatus: 'active' | 'inactive' | 'all';
-  adType: 'all' | 'political_and_issue_ads' | 'housing' | 'employment' | 'credit';
+  adType: 'all' | 'political_and_issue_ads' | 'housing' | 'employment' | 'credit' | 'custom';
+  customAdType?: string;
   mediaType: 'all' | 'image' | 'video' | 'meme' | 'none';
   platforms: ('facebook' | 'instagram' | 'audience_network' | 'messenger')[];
   language: 'all' | 'es' | 'en' | 'pt';
@@ -16,10 +17,16 @@ export interface AdLibrarySearchParams {
 export function buildAdLibraryUrl(params: AdLibrarySearchParams): string {
   const url = new URL('https://www.facebook.com/ads/library/');
   url.searchParams.set('active_status', params.activeStatus);
-  url.searchParams.set('ad_type', params.adType);
+  url.searchParams.set('ad_type', params.adType === 'custom' ? 'all' : params.adType);
   url.searchParams.set('country', params.country || 'ALL');
-  if (params.query.trim()) {
-    url.searchParams.set('q', params.query.trim());
+  const combinedQuery = [
+    params.query.trim(),
+    params.adType === 'custom' ? (params.customAdType ?? '').trim() : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+  if (combinedQuery) {
+    url.searchParams.set('q', combinedQuery);
     url.searchParams.set('search_type', 'keyword_unordered');
   }
   url.searchParams.set('media_type', params.mediaType);
