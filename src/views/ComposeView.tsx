@@ -18,6 +18,7 @@ import type { AppSnapshot } from '../services/bridge';
 import { bridge } from '../services/bridge';
 import type { Campaign, DestinationKind, JobState, MediaItem, NavTabId } from '../core/types';
 import { countSpintaxCombinations, resolveSpintax } from '../core/spintax';
+import { Switch } from '../components/Switch';
 
 interface ComposeViewProps {
   snapshot: AppSnapshot;
@@ -292,15 +293,10 @@ export const ComposeView: React.FC<ComposeViewProps> = ({
               >
                 Mejorar con IA
               </button>
-              <label className="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={useAi}
-                  onChange={(e) => setUseAi(e.target.checked)}
-                  className="accent-emerald-500"
-                />
-                Variación única con IA por destino
-              </label>
+              <div className="flex items-center gap-2 text-xs text-slate-300">
+                <span>Variación única con IA por destino</span>
+                <Switch checked={useAi} onChange={setUseAi} />
+              </div>
             </div>
             <input
               type="url"
@@ -446,15 +442,10 @@ export const ComposeView: React.FC<ComposeViewProps> = ({
               />
             </div>
 
-            <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={dryRun}
-                onChange={(e) => setDryRun(e.target.checked)}
-                className="accent-emerald-500"
-              />
-              Modo prueba (simulación sin publicar)
-            </label>
+            <div className="flex items-center justify-between text-xs text-slate-300">
+              <span>Modo prueba (sin publicar)</span>
+              <Switch checked={dryRun} onChange={setDryRun} />
+            </div>
 
             {jobState.status === 'running' || jobState.status === 'paused' ? (
               <div className="space-y-2">

@@ -1,8 +1,9 @@
 import React, { useMemo, useState } from 'react';
-import { Search, UserPlus, UserMinus, ExternalLink } from 'lucide-react';
+import { Search, UserPlus, UserMinus, ExternalLink, ShieldCheck } from 'lucide-react';
 import type { AppSnapshot } from '../services/bridge';
 import { bridge } from '../services/bridge';
 import { buildGroupSearchAssistUrl, filterDestinationsForGrowth } from '../core/metaGraph';
+import { Switch } from '../components/Switch';
 
 interface GrowthViewProps {
   snapshot: AppSnapshot;
@@ -16,6 +17,15 @@ export const GrowthView: React.FC<GrowthViewProps> = ({ snapshot, onRefresh }) =
   const [minMembers, setMinMembers] = useState(0);
   const [maxMembers, setMaxMembers] = useState(0);
   const [activeOnly, setActiveOnly] = useState(false);
+  const [safeMode, setSafeMode] = useState(true);
+
+  const handleToggleSafeMode = (enabled: boolean) => {
+    setSafeMode(enabled);
+    if (enabled) {
+      setMaxCount((c) => Math.min(c, 25));
+      setDelaySeconds((d) => Math.max(d, 45));
+    }
+  };
 
   const leaveCandidates = useMemo(
     () =>
@@ -105,15 +115,14 @@ export const GrowthView: React.FC<GrowthViewProps> = ({ snapshot, onRefresh }) =
             </div>
           </div>
 
-          <label className="flex items-center gap-2 text-xs text-slate-300">
-            <input
-              type="checkbox"
+          <div className="pt-1 border-t border-[#1E2A31]">
+            <Switch
               checked={activeOnly}
-              onChange={(e) => setActiveOnly(e.target.checked)}
-              className="accent-emerald-500"
+              onChange={setActiveOnly}
+              label="Solo grupos activos"
+              description="Que tengan al menos 10 publicaciones al día."
             />
-            Solo grupos activos (al menos 10 publicaciones al día)
-          </label>
+          </div>
 
           <button
             type="button"
@@ -127,6 +136,18 @@ export const GrowthView: React.FC<GrowthViewProps> = ({ snapshot, onRefresh }) =
         </div>
 
         <div className="bg-[#121A1F] border border-[#1E2A31] rounded-xl p-5 space-y-4">
+          <div className="pb-3 border-b border-[#1E2A31]">
+            <div className="flex items-center gap-2 text-xs font-semibold text-emerald-400 mb-2">
+              <ShieldCheck className="w-4 h-4" />
+              Protección de cuenta
+            </div>
+            <Switch
+              checked={safeMode}
+              onChange={handleToggleSafeMode}
+              label="Modo seguro"
+              description="Limita a máx. 25 grupos y pausa mínima de 45s."
+            />
+          </div>
           <div>
             <div className="flex justify-between text-xs text-slate-300 mb-1">
               <span>Cantidad máxima</span>
@@ -135,7 +156,7 @@ export const GrowthView: React.FC<GrowthViewProps> = ({ snapshot, onRefresh }) =
             <input
               type="range"
               min={5}
-              max={100}
+              max={safeMode ? 25 : 100}
               value={maxCount}
               onChange={(e) => setMaxCount(Number(e.target.value))}
               className="w-full accent-emerald-500"
@@ -148,7 +169,7 @@ export const GrowthView: React.FC<GrowthViewProps> = ({ snapshot, onRefresh }) =
             </div>
             <input
               type="range"
-              min={10}
+              min={safeMode ? 45 : 10}
               max={180}
               value={delaySeconds}
               onChange={(e) => setDelaySeconds(Number(e.target.value))}
@@ -156,7 +177,9 @@ export const GrowthView: React.FC<GrowthViewProps> = ({ snapshot, onRefresh }) =
             />
           </div>
           <p className="text-xs text-slate-500">
-            Ritmos suaves protegen tu cuenta. Se recomienda 20–30 solicitudes por día.
+            {safeMode
+              ? 'Modo seguro activo: ritmo conservador para cuidar tu cuenta.'
+              : 'Modo manual: tú controlas el límite y la pausa.'}
           </p>
         </div>
       </div>

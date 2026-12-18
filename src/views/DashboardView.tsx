@@ -58,20 +58,26 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ snapshot, onNaviga
   const hasAiConfigured = Boolean(snapshot.aiConfig.apiKey.trim());
   const pendingSchedules = snapshot.scheduledJobs.filter((j) => j.status === 'pending').length;
 
+  const hour = new Date().getHours();
+  const greeting =
+    hour < 12 ? 'Buenos días.' : hour < 19 ? 'Buenas tardes.' : 'Buenas noches.';
+
   return (
     <div className="space-y-6">
-      <div className="bg-[#121A1F] border border-[#1E2A31] rounded-xl p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="bg-gradient-to-br from-[#0F1B17] via-[#121A1F] to-[#121A1F] border border-[#1E2A31] rounded-xl p-6 flex flex-col md:flex-row md:items-center justify-between gap-4 transition-colors duration-200">
         <div className="space-y-2">
-          <h1 className="text-2xl font-semibold text-white">Panel de control</h1>
+          <h1 className="text-2xl font-semibold text-white">
+            {greeting} <span className="text-emerald-400">Hagamos que te vean.</span>
+          </h1>
           <p className="text-sm text-slate-400 max-w-xl">
-            Publica, programa y supervisa tus campañas en grupos y fanpages desde un único espacio local.
+            Tu centro de mando local para publicar, programar y medir campañas en grupos y fanpages.
           </p>
         </div>
         <div className="flex flex-wrap gap-3">
           <button
             type="button"
             onClick={() => onNavigate('compose')}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-sm font-semibold transition-colors"
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 active:scale-[0.98] text-slate-950 text-sm font-semibold transition-all duration-150"
           >
             <Send className="w-4 h-4" />
             Nueva publicación
@@ -79,7 +85,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ snapshot, onNaviga
           <button
             type="button"
             onClick={() => onNavigate('schedule')}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[#0B1114] hover:bg-slate-800 border border-[#1E2A31] text-slate-200 text-sm font-medium transition-colors"
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[#0B1114] hover:bg-slate-800 active:scale-[0.98] border border-[#1E2A31] text-slate-200 text-sm font-medium transition-all duration-150"
           >
             <CalendarClock className="w-4 h-4" />
             Programador

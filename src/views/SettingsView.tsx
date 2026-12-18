@@ -2,6 +2,7 @@ import React from 'react';
 import type { AppSnapshot } from '../services/bridge';
 import { bridge } from '../services/bridge';
 import type { AppSettings, NavTabId } from '../core/types';
+import { Switch } from '../components/Switch';
 
 interface SettingsViewProps {
   snapshot: AppSnapshot;
@@ -50,50 +51,30 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       </div>
 
       <div className="bg-[#121A1F] border border-[#1E2A31] rounded-xl divide-y divide-[#1E2A31]">
-        <label className="p-4 flex items-center justify-between gap-4 cursor-pointer">
-          <div>
-            <div className="text-sm font-medium text-white">Abrir guía visual en flujos asistidos</div>
-            <div className="text-xs text-slate-400">
-              Muestra la confirmación paso a paso antes de marcar una publicación en grupo como completada.
-            </div>
-          </div>
-          <input
-            type="checkbox"
+        <div className="p-4">
+          <Switch
             checked={s.showAssistedWindow}
-            onChange={() => toggle('showAssistedWindow')}
-            className="w-4 h-4 accent-emerald-500"
+            onChange={() => void toggle('showAssistedWindow')}
+            label="Abrir guía visual en flujos asistidos"
+            description="Muestra la confirmación paso a paso antes de marcar una publicación en grupo como completada."
           />
-        </label>
-
-        <label className="p-4 flex items-center justify-between gap-4 cursor-pointer">
-          <div>
-            <div className="text-sm font-medium text-white">Notificar al terminar cola</div>
-            <div className="text-xs text-slate-400">
-              Muestra un aviso visual cuando finaliza una tanda de publicaciones.
-            </div>
-          </div>
-          <input
-            type="checkbox"
+        </div>
+        <div className="p-4">
+          <Switch
             checked={s.celebrateOnComplete}
-            onChange={() => toggle('celebrateOnComplete')}
-            className="w-4 h-4 accent-emerald-500"
+            onChange={() => void toggle('celebrateOnComplete')}
+            label="Notificar al terminar cola"
+            description="Muestra un aviso visual cuando finaliza una tanda de publicaciones."
           />
-        </label>
-
-        <label className="p-4 flex items-center justify-between gap-4 cursor-pointer">
-          <div>
-            <div className="text-sm font-medium text-white">Sonidos de eventos</div>
-            <div className="text-xs text-slate-400">
-              Efectos sutiles al completar o detener una tarea.
-            </div>
-          </div>
-          <input
-            type="checkbox"
+        </div>
+        <div className="p-4">
+          <Switch
             checked={s.sounds}
-            onChange={() => toggle('sounds')}
-            className="w-4 h-4 accent-emerald-500"
+            onChange={() => void toggle('sounds')}
+            label="Sonidos de eventos"
+            description="Efectos sutiles al completar o detener una tarea."
           />
-        </label>
+        </div>
       </div>
     </div>
   );

@@ -94,7 +94,7 @@ export function App() {
         </header>
 
         <main className="flex-1 overflow-y-auto p-6">
-          <div className="max-w-6xl mx-auto">
+          <div key={activeTab} className="max-w-6xl mx-auto view-enter">
             {activeTab === 'dashboard' && (
               <DashboardView snapshot={snapshot} onNavigate={setActiveTab} />
             )}
