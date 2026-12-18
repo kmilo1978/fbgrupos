@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Send,
   Sparkles,
@@ -26,10 +26,17 @@ import {
 interface ThreadsViewProps {
   snapshot: AppSnapshot;
   onRefresh: () => Promise<void>;
+  initialText?: string;
+  onClearInitialText?: () => void;
 }
 
-export const ThreadsView: React.FC<ThreadsViewProps> = ({ snapshot, onRefresh }) => {
-  const [text, setText] = useState('');
+export const ThreadsView: React.FC<ThreadsViewProps> = ({
+  snapshot,
+  onRefresh,
+  initialText,
+  onClearInitialText,
+}) => {
+  const [text, setText] = useState(initialText ?? '');
   const [topicTag, setTopicTag] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [imageUrl, setImageUrl] = useState('');
@@ -47,6 +54,15 @@ export const ThreadsView: React.FC<ThreadsViewProps> = ({ snapshot, onRefresh })
     return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
   });
   const [repeatDaily, setRepeatDaily] = useState(false);
+
+  useEffect(() => {
+    if (initialText && initialText.trim()) {
+      setText(initialText);
+      setParts([]);
+      setFeedback('Borrador cargado desde Radar de Trends. Puedes editarlo o publicarlo aquí.');
+      onClearInitialText?.();
+    }
+  }, [initialText, onClearInitialText]);
 
   const linkCount = useMemo(() => countLinksInText(text), [text]);
   const overLinks = linkCount > THREADS_MAX_LINKS;

@@ -22,6 +22,23 @@ const COUNTRIES = [
   { code: 'EC', label: 'Ecuador' },
 ];
 
+function buildTrendDraft(item: TrendItem, channel: 'fb' | 'threads'): string {
+  const meta = item.media ? ` (${item.media})` : item.approxTraffic ? ` (${item.approxTraffic} búsquedas)` : '';
+  if (channel === 'threads') {
+    const base = `Tendencia hoy: ${item.title}${meta}. ¿Qué opinan de esto?`;
+    return item.link ? `${base}\n${item.link}`.slice(0, 495) : base.slice(0, 495);
+  }
+  const lines = [
+    `Tema tendencia hoy: ${item.title}${meta}`,
+    '',
+    '¿Cómo lo ves o cómo impacta en tu sector? Te leo en los comentarios.',
+  ];
+  if (item.link) {
+    lines.push('', `Más contexto: ${item.link}`);
+  }
+  return lines.join('\n');
+}
+
 export const TrendsView: React.FC<TrendsViewProps> = ({
   snapshot,
   onUseInCompose,
@@ -234,10 +251,26 @@ export const TrendsView: React.FC<TrendsViewProps> = ({
               <div className="flex flex-wrap gap-2 pt-1">
                 <button
                   type="button"
-                  onClick={() => void handleGenerateAngle(t.title)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500 text-slate-950 text-xs font-semibold"
+                  onClick={() => onUseInCompose(buildTrendDraft(t, 'fb'))}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-semibold"
                 >
-                  <Sparkles className="w-3 h-3" />
+                  <Send className="w-3 h-3" />
+                  Enviar a Facebook
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onUseInThreads(buildTrendDraft(t, 'threads'))}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-300 text-xs font-semibold"
+                >
+                  <AtSign className="w-3 h-3" />
+                  Enviar a Threads
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleGenerateAngle(t.title)}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#0B1114] border border-[#1E2A31] text-slate-200 hover:text-white text-xs font-medium"
+                >
+                  <Sparkles className="w-3 h-3 text-emerald-400" />
                   Ángulo IA
                 </button>
                 <button
@@ -248,7 +281,7 @@ export const TrendsView: React.FC<TrendsViewProps> = ({
                       buildThreadsSearchUrl(t.title),
                     )
                   }
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#0B1114] border border-[#1E2A31] text-xs text-slate-200"
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#0B1114] border border-[#1E2A31] text-xs text-slate-300 hover:text-white"
                 >
                   <Globe className="w-3 h-3 text-emerald-400" />
                   Ver en Threads
