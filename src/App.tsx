@@ -32,6 +32,7 @@ export function App() {
   });
   const [editingCampaign, setEditingCampaign] = useState<Campaign | null>(null);
   const [threadsDraftText, setThreadsDraftText] = useState('');
+  const [threadsDraftImage, setThreadsDraftImage] = useState('');
 
   const refresh = useCallback(async () => {
     const [snap, js] = await Promise.all([bridge.data.snapshot(), bridge.jobs.state()]);
@@ -212,8 +213,9 @@ export function App() {
                   });
                   setActiveTab('compose');
                 }}
-                onUseInThreads={(text) => {
+                onUseInThreads={(text, imageUrl) => {
                   setThreadsDraftText(text);
+                  setThreadsDraftImage(imageUrl ?? '');
                   void bridge.clipboard.write(text);
                   setActiveTab('threads');
                 }}
@@ -224,7 +226,11 @@ export function App() {
                 snapshot={snapshot}
                 onRefresh={refresh}
                 initialText={threadsDraftText}
-                onClearInitialText={() => setThreadsDraftText('')}
+                initialImageUrl={threadsDraftImage}
+                onClearInitialText={() => {
+                  setThreadsDraftText('');
+                  setThreadsDraftImage('');
+                }}
               />
             )}
             {activeTab === 'ai' && <AiView snapshot={snapshot} onRefresh={refresh} />}

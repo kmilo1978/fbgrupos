@@ -1,5 +1,16 @@
 import React, { useState } from 'react';
-import { Flame, RefreshCw, Sparkles, Send, Globe, AtSign } from 'lucide-react';
+import {
+  Flame,
+  RefreshCw,
+  Sparkles,
+  Send,
+  Globe,
+  AtSign,
+  Image as ImageIcon,
+  Check,
+  Copy,
+  ExternalLink,
+} from 'lucide-react';
 import type { AppSnapshot } from '../services/bridge';
 import { bridge } from '../services/bridge';
 import type { TrendItem, TrendSource } from '../core/trends';
@@ -8,7 +19,7 @@ import { buildThreadsSearchUrl } from '../core/threads';
 interface TrendsViewProps {
   snapshot: AppSnapshot;
   onUseInCompose: (text: string) => void;
-  onUseInThreads: (text: string) => void;
+  onUseInThreads: (text: string, imageUrl?: string) => void;
 }
 
 const COUNTRIES = [
@@ -56,6 +67,10 @@ export const TrendsView: React.FC<TrendsViewProps> = ({
   const [angleLoading, setAngleLoading] = useState(false);
   const [fbPost, setFbPost] = useState('');
   const [threadsPost, setThreadsPost] = useState('');
+  const [imagePrompts, setImagePrompts] = useState<string[]>([]);
+  const [imageUrls, setImageUrls] = useState<string[]>([]);
+  const [imageSource, setImageSource] = useState<'openai' | 'pollinations' | null>(null);
+  const [selectedImageIdx, setSelectedImageIdx] = useState<number>(0);
 
   const handleLoad = async () => {
     setLoading(true);
@@ -99,6 +114,10 @@ export const TrendsView: React.FC<TrendsViewProps> = ({
     if (res.ok) {
       setFbPost(res.fbPost);
       setThreadsPost(res.threadsPost);
+      setImagePrompts(res.imagePrompts ?? []);
+      setImageUrls(res.imageUrls ?? []);
+      setImageSource(res.imageSource ?? null);
+      setSelectedImageIdx(0);
     } else {
       setFeedback(res.error ?? 'No se pudo generar el ángulo.');
     }
@@ -185,33 +204,128 @@ export const TrendsView: React.FC<TrendsViewProps> = ({
             Ángulo generado para: <span className="text-emerald-400">{activeTrend}</span>
           </div>
           {angleLoading ? (
-            <div className="text-xs text-slate-400">Generando contenido con IA…</div>
+            <div className="text-xs text-slate-400">
+              Generando textos y 2 opciones de imagen con IA…
+            </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="bg-[#0B1114] border border-[#1E2A31] rounded-lg p-3 space-y-2.5">
-                <div className="text-xs font-semibold text-white">Post para Facebook (Spintax)</div>
-                <p className="text-xs text-slate-200 whitespace-pre-wrap">{fbPost}</p>
-                <button
-                  type="button"
-                  onClick={() => onUseInCompose(fbPost)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500 text-slate-950 text-xs font-semibold"
-                >
-                  <Send className="w-3 h-3" />
-                  Usar en Publicar
-                </button>
+            <div className="space-y-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="bg-[#0B1114] border border-[#1E2A31] rounded-lg p-3 space-y-2.5">
+                  <div className="text-xs font-semibold text-white">Post para Facebook (Spintax)</div>
+                  <p className="text-xs text-slate-200 whitespace-pre-wrap">{fbPost}</p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const chosenImg = imageUrls[selectedImageIdx];
+                      if (chosenImg) {
+                        void bridge.clipboard.write(chosenImg);
+                      }
+                      onUseInCompose(fbPost);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-semibold"
+                  >
+                    <Send className="w-3 h-3" />
+                    Usar en Publicar
+                  </button>
+                </div>
+                <div className="bg-[#0B1114] border border-[#1E2A31] rounded-lg p-3 space-y-2.5">
+                  <div className="text-xs font-semibold text-white">Post para Threads</div>
+                  <p className="text-xs text-slate-200 whitespace-pre-wrap">{threadsPost}</p>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onUseInThreads(threadsPost, imageUrls[selectedImageIdx] || undefined)
+                    }
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-semibold"
+                  >
+                    <AtSign className="w-3 h-3" />
+                    Usar en Threads{imageUrls[selectedImageIdx] ? ' + imagen' : ''}
+                  </button>
+                </div>
               </div>
-              <div className="bg-[#0B1114] border border-[#1E2A31] rounded-lg p-3 space-y-2.5">
-                <div className="text-xs font-semibold text-white">Post para Threads</div>
-                <p className="text-xs text-slate-200 whitespace-pre-wrap">{threadsPost}</p>
-                <button
-                  type="button"
-                  onClick={() => onUseInThreads(threadsPost)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500 text-slate-950 text-xs font-semibold"
-                >
-                  <AtSign className="w-3 h-3" />
-                  Usar en Threads
-                </button>
-              </div>
+
+              {imageUrls.length > 0 && (
+                <div className="space-y-2.5 pt-2 border-t border-[#1E2A31]">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-white">
+                      <ImageIcon className="w-3.5 h-3.5 text-emerald-400" />
+                      2 opciones de imagen generadas (haz clic para elegir)
+                    </div>
+                    <span className="text-[10px] px-2 py-0.5 rounded bg-[#0B1114] border border-[#1E2A31] text-slate-300">
+                      {imageSource === 'openai'
+                        ? 'Generadas con OpenAI (DALL·E 3)'
+                        : 'Vista previa con Pollinations.ai'}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    {imageUrls.map((url, idx) => {
+                      const isSelected = selectedImageIdx === idx;
+                      const promptText = imagePrompts[idx] ?? '';
+                      return (
+                        <div
+                          key={`${url}-${idx}`}
+                          onClick={() => setSelectedImageIdx(idx)}
+                          className={`cursor-pointer bg-[#0B1114] rounded-lg p-3 space-y-2.5 border transition-colors ${
+                            isSelected
+                              ? 'border-emerald-500 ring-1 ring-emerald-500/40'
+                              : 'border-[#1E2A31] hover:border-slate-600'
+                          }`}
+                        >
+                          <div className="relative aspect-square w-full overflow-hidden rounded-lg bg-[#121A1F]">
+                            <img
+                              src={url}
+                              alt={`Opción de imagen ${idx + 1} para ${activeTrend ?? 'tendencia'}`}
+                              className="w-full h-full object-cover"
+                            />
+                            <div
+                              className={`absolute top-2 left-2 inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold ${
+                                isSelected
+                                  ? 'bg-emerald-500 text-slate-950'
+                                  : 'bg-slate-950/80 text-slate-200 border border-[#1E2A31]'
+                              }`}
+                            >
+                              {isSelected && <Check className="w-3 h-3" />}
+                              Opción {idx + 1}
+                              {isSelected ? ' (seleccionada)' : ''}
+                            </div>
+                          </div>
+                          {promptText && (
+                            <p className="text-[11px] text-slate-400 line-clamp-2">{promptText}</p>
+                          )}
+                          <div className="flex flex-wrap gap-2">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                void bridge.clipboard.write(promptText);
+                                setFeedback(`Prompt de la opción ${idx + 1} copiado al portapapeles.`);
+                              }}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-[#121A1F] border border-[#1E2A31] text-[11px] text-slate-200 hover:text-white"
+                            >
+                              <Copy className="w-3 h-3" />
+                              Copiar prompt
+                            </button>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                void bridge.shell.openExternal(url);
+                              }}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-[#121A1F] border border-[#1E2A31] text-[11px] text-slate-200 hover:text-white"
+                            >
+                              <ExternalLink className="w-3 h-3" />
+                              Abrir / Descargar
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                  <p className="text-[11px] text-slate-400">
+                    Al pulsar <span className="text-slate-200">Usar en Threads + imagen</span>, el texto y la URL de la imagen seleccionada se cargan solos. Para Facebook, usa <span className="text-slate-200">Abrir / Descargar</span> para guardar la imagen en tu PC y adjuntarla en Publicar (la URL también se copia al portapapeles).
+                  </p>
+                </div>
+              )}
             </div>
           )}
         </div>

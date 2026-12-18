@@ -27,6 +27,7 @@ interface ThreadsViewProps {
   snapshot: AppSnapshot;
   onRefresh: () => Promise<void>;
   initialText?: string;
+  initialImageUrl?: string;
   onClearInitialText?: () => void;
 }
 
@@ -34,12 +35,13 @@ export const ThreadsView: React.FC<ThreadsViewProps> = ({
   snapshot,
   onRefresh,
   initialText,
+  initialImageUrl,
   onClearInitialText,
 }) => {
   const [text, setText] = useState(initialText ?? '');
   const [topicTag, setTopicTag] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
-  const [imageUrl, setImageUrl] = useState('');
+  const [imageUrl, setImageUrl] = useState(initialImageUrl ?? '');
   const [videoUrl, setVideoUrl] = useState('');
   const [userId, setUserId] = useState(() => localStorage.getItem('fbgrupos_threads_uid') ?? '');
   const [accessToken, setAccessToken] = useState(
@@ -56,13 +58,22 @@ export const ThreadsView: React.FC<ThreadsViewProps> = ({
   const [repeatDaily, setRepeatDaily] = useState(false);
 
   useEffect(() => {
-    if (initialText && initialText.trim()) {
-      setText(initialText);
-      setParts([]);
-      setFeedback('Borrador cargado desde Radar de Trends. Puedes editarlo o publicarlo aquí.');
+    if ((initialText && initialText.trim()) || (initialImageUrl && initialImageUrl.trim())) {
+      if (initialText && initialText.trim()) {
+        setText(initialText);
+        setParts([]);
+      }
+      if (initialImageUrl && initialImageUrl.trim()) {
+        setImageUrl(initialImageUrl);
+      }
+      setFeedback(
+        initialImageUrl
+          ? 'Borrador e imagen cargados desde Radar de Trends. Puedes editarlos o publicarlos aquí.'
+          : 'Borrador cargado desde Radar de Trends. Puedes editarlo o publicarlo aquí.',
+      );
       onClearInitialText?.();
     }
-  }, [initialText, onClearInitialText]);
+  }, [initialText, initialImageUrl, onClearInitialText]);
 
   const linkCount = useMemo(() => countLinksInText(text), [text]);
   const overLinks = linkCount > THREADS_MAX_LINKS;

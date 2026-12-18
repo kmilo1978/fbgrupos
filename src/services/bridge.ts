@@ -21,6 +21,7 @@ import {
   fetchGoogleTrends,
   generateTrendAngleWithAi,
   type FetchTrendsOptions,
+  type TrendAngleResult,
   type TrendItem,
 } from '../core/trends';
 import { fetchManagedPages } from '../core/metaGraph';
@@ -111,7 +112,7 @@ interface ElectronApi {
       cfg: AiConfig,
       trendTitle: string,
       businessContext: string,
-    ) => Promise<{ ok: boolean; fbPost: string; threadsPost: string; error?: string }>;
+    ) => Promise<TrendAngleResult>;
   };
   meta: {
     fetchPages: (token: string) => ReturnType<typeof fetchManagedPages>;

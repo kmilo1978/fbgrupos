@@ -47,7 +47,10 @@ import {
   splitIntoThreadParts,
 } from '../src/core/threads';
 import {
+  buildPollinationsImageUrl,
+  deriveImagesUrl,
   fetchGoogleTrends,
+  generateTrendAngleWithAi,
   parseGoogleNewsRss,
   parseGoogleTrendsRss,
 } from '../src/core/trends';
@@ -667,5 +670,48 @@ describe('AI Client & Meta Graph helpers (F-09, F-12, F-13)', () => {
     expect(res.ok).toBe(true);
     expect(res.sourceUsed).toBe('news');
     expect(res.items).toHaveLength(2);
+  });
+
+  it('generates AI trend copy plus 2 image options (OpenAI or Pollinations fallback)', async () => {
+    expect(deriveImagesUrl('https://api.openai.com/v1/chat/completions')).toBe(
+      'https://api.openai.com/v1/images/generations',
+    );
+    expect(buildPollinationsImageUrl('coffee studio', 7)).toContain('image.pollinations.ai/prompt/');
+
+    const mockFetch = vi.fn(async () =>
+      new Response(
+        JSON.stringify({
+          choices: [
+            {
+              message: {
+                content: JSON.stringify({
+                  fbPost: '{Hola|Buenas} tendencia',
+                  threadsPost: 'Tendencia corta',
+                  imagePrompts: ['Editorial photo 1', 'Modern graphic 2'],
+                }),
+              },
+            },
+          ],
+        }),
+        { status: 200 },
+      ),
+    ) as unknown as typeof fetch;
+
+    const res = await generateTrendAngleWithAi(
+      {
+        provider: 'Groq',
+        endpoint: 'https://api.groq.com/openai/v1/chat/completions',
+        apiKey: 'gsk-test',
+        model: 'openai/gpt-oss-20b',
+      },
+      'Café especial',
+      'Cafetería',
+      mockFetch,
+    );
+    expect(res.ok).toBe(true);
+    expect(res.fbPost).toContain('tendencia');
+    expect(res.imagePrompts).toHaveLength(2);
+    expect(res.imageUrls).toHaveLength(2);
+    expect(res.imageSource).toBe('pollinations');
   });
 });
