@@ -24,6 +24,7 @@ const QUICK_QUESTIONS = [
 
 export const HelpAssistantWidget: React.FC<HelpAssistantWidgetProps> = ({ snapshot }) => {
   const [open, setOpen] = useState(false);
+  const [dismissed, setDismissed] = useState(false);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [messages, setMessages] = useState<HelpMessage[]>([
@@ -62,17 +63,32 @@ export const HelpAssistantWidget: React.FC<HelpAssistantWidgetProps> = ({ snapsh
     ]);
   };
 
+  if (dismissed) return null;
+
   return (
     <>
       {!open && (
-        <button
-          type="button"
-          onClick={() => setOpen(true)}
-          className="fixed bottom-5 right-5 z-40 inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-semibold transition-all"
-        >
-          <MessageCircleQuestion className="w-4 h-4" />
-          Asistente
-        </button>
+        <div className="fixed bottom-4 right-4 z-40">
+          <button
+            type="button"
+            onClick={() => setOpen(true)}
+            title="Abrir Asistente FBGrupos"
+            className="w-11 h-11 rounded-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 flex items-center justify-center transition-transform hover:scale-105"
+          >
+            <MessageCircleQuestion className="w-5 h-5" />
+          </button>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              setDismissed(true);
+            }}
+            title="Cerrar burbuja"
+            className="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-[#121A1F] border border-[#1E2A31] hover:bg-red-500 text-slate-300 hover:text-white flex items-center justify-center"
+          >
+            <X className="w-2.5 h-2.5" />
+          </button>
+        </div>
       )}
 
       {open && (
