@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
-import { Stethoscope } from 'lucide-react';
+import { Stethoscope, BookOpen, X } from 'lucide-react';
 import type { AppSnapshot } from '../services/bridge';
 import { bridge } from '../services/bridge';
 import type { AppSettings, NavTabId } from '../core/types';
 import { Switch } from '../components/Switch';
+import manualMd from '../../docs/MANUAL_DE_USUARIO.md?raw';
 
 interface SettingsViewProps {
   snapshot: AppSnapshot;
@@ -20,6 +21,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const activeAcc = snapshot.accounts.find((a) => a.id === snapshot.activeAccountId);
   const [diagResults, setDiagResults] = useState<{ label: string; ok: boolean; detail: string }[] | null>(null);
   const [diagRunning, setDiagRunning] = useState(false);
+  const [manualOpen, setManualOpen] = useState(false);
 
   const runDiagnostics = async () => {
     setDiagRunning(true);
@@ -145,6 +147,46 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
         )}
       </div>
+
+      <div className="bg-[#121A1F] border border-[#1E2A31] rounded-xl p-5 flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <div className="text-sm font-semibold text-white">Manual de Usuario</div>
+          <div className="text-xs text-slate-400">
+            Guía completa de las 12 secciones, switches, agentes y errores comunes.
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => setManualOpen(true)}
+          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-semibold"
+        >
+          <BookOpen className="w-4 h-4" />
+          Abrir manual
+        </button>
+      </div>
+
+      {manualOpen && (
+        <div className="fixed inset-0 bg-black/75 flex items-center justify-center p-4 z-50">
+          <div className="bg-[#121A1F] border border-[#1E2A31] rounded-xl w-full max-w-3xl max-h-[85vh] flex flex-col overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-[#1E2A31] flex items-center justify-between">
+              <div className="flex items-center gap-2 text-sm font-semibold text-white">
+                <BookOpen className="w-4 h-4 text-emerald-400" />
+                Manual de Usuario — FBGrupos
+              </div>
+              <button
+                type="button"
+                onClick={() => setManualOpen(false)}
+                className="p-1.5 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-white"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-5 overflow-y-auto text-xs text-slate-200 whitespace-pre-wrap leading-relaxed font-sans">
+              {manualMd}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
