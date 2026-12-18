@@ -2,6 +2,7 @@ node_modules/
 dist/
 dist-electron/
 release/
+Ejecutables/
 *.db
 *.db-journal
 *.db-wal

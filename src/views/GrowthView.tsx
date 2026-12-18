@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Search, UserPlus, UserMinus, ExternalLink, ShieldCheck } from 'lucide-react';
+import { Search, UserPlus, UserMinus, ExternalLink, ShieldCheck, Copy, Plus, Trash2 } from 'lucide-react';
 import type { AppSnapshot } from '../services/bridge';
 import { bridge } from '../services/bridge';
 import { buildGroupSearchAssistUrl, filterDestinationsForGrowth } from '../core/metaGraph';
@@ -18,6 +18,9 @@ export const GrowthView: React.FC<GrowthViewProps> = ({ snapshot, onRefresh }) =
   const [maxMembers, setMaxMembers] = useState(0);
   const [activeOnly, setActiveOnly] = useState(false);
   const [safeMode, setSafeMode] = useState(true);
+  const [tplTitle, setTplTitle] = useState('');
+  const [tplAnswer, setTplAnswer] = useState('');
+  const [copiedId, setCopiedId] = useState<string | null>(null);
 
   const handleToggleSafeMode = (enabled: boolean) => {
     setSafeMode(enabled);
@@ -206,6 +209,90 @@ export const GrowthView: React.FC<GrowthViewProps> = ({ snapshot, onRefresh }) =
                 >
                   Abrir y quitar
                 </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div className="bg-[#121A1F] border border-[#1E2A31] rounded-xl p-5 space-y-4">
+        <div>
+          <div className="text-sm font-semibold text-white">Plantillas de respuestas de ingreso</div>
+          <p className="text-xs text-slate-400">
+            Guarda respuestas frecuentes para preguntas de admisión en grupos y cópialas en 1 clic.
+          </p>
+        </div>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
+          <input
+            type="text"
+            value={tplTitle}
+            onChange={(e) => setTplTitle(e.target.value)}
+            placeholder="Título (ej. Venta local)"
+            className="bg-[#0B1114] border border-[#1E2A31] rounded-lg px-3 py-2 text-xs text-slate-100"
+          />
+          <input
+            type="text"
+            value={tplAnswer}
+            onChange={(e) => setTplAnswer(e.target.value)}
+            placeholder="Respuesta (ej. Hola, comparto ofertas y contenido útil del sector.)"
+            className="md:col-span-2 bg-[#0B1114] border border-[#1E2A31] rounded-lg px-3 py-2 text-xs text-slate-100"
+          />
+        </div>
+        <button
+          type="button"
+          disabled={!tplTitle.trim() || !tplAnswer.trim()}
+          onClick={async () => {
+            const next = [
+              ...(snapshot.joinTemplates ?? []),
+              { id: crypto.randomUUID(), title: tplTitle.trim(), answer: tplAnswer.trim() },
+            ];
+            await bridge.data.saveJoinTemplates(next);
+            setTplTitle('');
+            setTplAnswer('');
+            await onRefresh();
+          }}
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500 disabled:opacity-40 text-slate-950 text-xs font-semibold"
+        >
+          <Plus className="w-3.5 h-3.5" />
+          Guardar plantilla
+        </button>
+
+        {(snapshot.joinTemplates ?? []).length > 0 && (
+          <div className="space-y-2">
+            {snapshot.joinTemplates.map((t) => (
+              <div
+                key={t.id}
+                className="flex items-center justify-between gap-3 bg-[#0B1114] border border-[#1E2A31] rounded-lg px-3 py-2 text-xs"
+              >
+                <div className="min-w-0">
+                  <div className="font-medium text-white">{t.title}</div>
+                  <div className="text-slate-400 truncate">{t.answer}</div>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await bridge.clipboard.write(t.answer);
+                      setCopiedId(t.id);
+                      setTimeout(() => setCopiedId(null), 1500);
+                    }}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-[#121A1F] border border-[#1E2A31] text-emerald-400"
+                  >
+                    <Copy className="w-3 h-3" />
+                    {copiedId === t.id ? 'Copiado' : 'Copiar'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const next = snapshot.joinTemplates.filter((x) => x.id !== t.id);
+                      await bridge.data.saveJoinTemplates(next);
+                      await onRefresh();
+                    }}
+                    className="p-1 text-slate-400 hover:text-red-400"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
               </div>
             ))}
           </div>

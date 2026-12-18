@@ -10,13 +10,16 @@ interface ActivityViewProps {
 
 export const ActivityView: React.FC<ActivityViewProps> = ({ snapshot, onRefresh }) => {
   const [subTab, setSubTab] = useState<'history' | 'logs'>('history');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'success' | 'pending_approval' | 'error'>('all');
 
   const items = useMemo(() => {
-    if (subTab === 'history') {
-      return snapshot.activityLogs.filter((l) => l.kind === 'publish');
-    }
-    return snapshot.activityLogs;
-  }, [snapshot.activityLogs, subTab]);
+    const base =
+      subTab === 'history'
+        ? snapshot.activityLogs.filter((l) => l.kind === 'publish')
+        : snapshot.activityLogs;
+    if (statusFilter === 'all') return base;
+    return base.filter((l) => l.status === statusFilter);
+  }, [snapshot.activityLogs, subTab, statusFilter]);
 
   return (
     <div className="space-y-5">
@@ -63,6 +66,28 @@ export const ActivityView: React.FC<ActivityViewProps> = ({ snapshot, onRefresh 
         </div>
       </div>
 
+      <div className="flex flex-wrap gap-1.5">
+        {[
+          { id: 'all', label: 'Todos' },
+          { id: 'success', label: 'Publicados' },
+          { id: 'pending_approval', label: 'Pendiente de admin' },
+          { id: 'error', label: 'Fallidos' },
+        ].map((f) => (
+          <button
+            key={f.id}
+            type="button"
+            onClick={() => setStatusFilter(f.id as typeof statusFilter)}
+            className={`px-3 py-1 rounded-lg text-xs border transition-colors ${
+              statusFilter === f.id
+                ? 'bg-emerald-500/15 border-emerald-500 text-emerald-400'
+                : 'bg-[#121A1F] border-[#1E2A31] text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            {f.label}
+          </button>
+        ))}
+      </div>
+
       {items.length === 0 ? (
         <div className="bg-[#121A1F] border border-[#1E2A31] rounded-xl p-10 text-center space-y-2">
           <Activity className="w-8 h-8 text-slate-500 mx-auto" />
@@ -96,12 +121,20 @@ export const ActivityView: React.FC<ActivityViewProps> = ({ snapshot, onRefresh 
                       className={`px-2 py-0.5 rounded font-medium ${
                         l.status === 'success'
                           ? 'bg-emerald-500/15 text-emerald-400'
-                          : l.status === 'error'
-                            ? 'bg-red-500/15 text-red-400'
-                            : 'bg-slate-800 text-slate-300'
+                          : l.status === 'pending_approval'
+                            ? 'bg-amber-500/15 text-amber-300'
+                            : l.status === 'error'
+                              ? 'bg-red-500/15 text-red-400'
+                              : 'bg-slate-800 text-slate-300'
                       }`}
                     >
-                      {l.status}
+                      {l.status === 'success'
+                        ? 'Publicado'
+                        : l.status === 'pending_approval'
+                          ? 'Pendiente admin'
+                          : l.status === 'error'
+                            ? 'Fallido'
+                            : l.status}
                     </span>
                   </td>
                   <td className="px-4 py-2.5 text-slate-300">{l.message}</td>

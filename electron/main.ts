@@ -119,6 +119,11 @@ function registerIpc(): void {
     broadcast('data:changed');
     return { ok: true };
   });
+  ipcMain.handle('joinTemplates:save', (_e, templates: unknown) => {
+    store.setSetting('joinTemplates', templates);
+    broadcast('data:changed');
+    return { ok: true };
+  });
   ipcMain.handle('logs:clear', () => {
     store.clearActivityLogs();
     broadcast('data:changed');
@@ -144,8 +149,8 @@ function registerIpc(): void {
     engine.stop();
     return { ok: true };
   });
-  ipcMain.handle('jobs:confirmAssisted', (_e, confirmed: boolean) => {
-    engine.confirmAssistedStep(confirmed);
+  ipcMain.handle('jobs:confirmAssisted', (_e, outcome: boolean | 'success' | 'pending_approval' | 'error') => {
+    engine.confirmAssistedStep(outcome);
     return { ok: true };
   });
   ipcMain.handle('viral:start', (_e, cfg) => engine.startViral(cfg));
@@ -196,9 +201,14 @@ function registerIpc(): void {
   });
 
   ipcMain.handle('files:saveJson', async (_e, defaultName: string, content: string) => {
+    const isCsv = defaultName.toLowerCase().endsWith('.csv');
     const res = await dialog.showSaveDialog({
       defaultPath: defaultName,
-      filters: [{ name: 'JSON', extensions: ['json'] }],
+      filters: [
+        isCsv
+          ? { name: 'CSV', extensions: ['csv'] }
+          : { name: 'JSON', extensions: ['json'] },
+      ],
     });
     if (res.canceled || !res.filePath) return { ok: false };
     fs.writeFileSync(res.filePath, content, 'utf-8');

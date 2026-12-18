@@ -7,6 +7,7 @@ import type {
   Destination,
   DestinationKind,
   JobState,
+  JoinTemplate,
   MediaItem,
   ScheduledJob,
   ViralConfig,
@@ -24,6 +25,7 @@ export interface AppSnapshot {
   activityLogs: ActivityLog[];
   aiConfig: AiConfig;
   settings: AppSettings;
+  joinTemplates: JoinTemplate[];
   activeAccountId: string;
 }
 
@@ -43,6 +45,7 @@ interface ElectronApi {
     deleteSchedule: (id: string) => Promise<{ ok: boolean }>;
     saveAiConfig: (cfg: AiConfig) => Promise<{ ok: boolean }>;
     saveSettings: (s: AppSettings) => Promise<{ ok: boolean }>;
+    saveJoinTemplates: (templates: JoinTemplate[]) => Promise<{ ok: boolean }>;
     clearLogs: () => Promise<{ ok: boolean }>;
     appendLog: (log: ActivityLog) => Promise<{ ok: boolean }>;
   };
@@ -52,7 +55,7 @@ interface ElectronApi {
     pause: () => Promise<{ ok: boolean }>;
     resume: () => Promise<{ ok: boolean }>;
     stop: () => Promise<{ ok: boolean }>;
-    confirmAssisted: (confirmed: boolean) => Promise<{ ok: boolean }>;
+    confirmAssisted: (outcome: boolean | 'success' | 'pending_approval' | 'error') => Promise<{ ok: boolean }>;
     startViral: (cfg: unknown) => Promise<ViralConfig>;
     stopViral: () => Promise<ViralConfig>;
   };
@@ -131,6 +134,7 @@ const INITIAL_SNAPSHOT: AppSnapshot = {
     sounds: true,
     theme: 'dark',
   },
+  joinTemplates: [],
   activeAccountId: 'default',
 };
 
@@ -247,6 +251,12 @@ export const bridge: ElectronApi = window.fbgruposApi ?? {
     saveSettings: async (settings) => {
       const s = readLocal();
       s.settings = settings;
+      writeLocal(s);
+      return { ok: true };
+    },
+    saveJoinTemplates: async (templates) => {
+      const s = readLocal();
+      s.joinTemplates = templates;
       writeLocal(s);
       return { ok: true };
     },

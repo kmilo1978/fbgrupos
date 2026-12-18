@@ -5,6 +5,8 @@ import { generateAiVariant } from '../src/core/aiClient';
 import { publishToPageGraphApi } from '../src/core/metaGraph';
 import type { Account, Campaign, Destination, JobState, ScheduledJob, ViralConfig } from '../src/core/types';
 
+export type AssistedOutcome = 'success' | 'pending_approval' | 'error';
+
 export interface PublishRequest {
   text: string;
   link?: string;
@@ -13,6 +15,7 @@ export interface PublishRequest {
   accountIds: string[];
   delaySeconds: number;
   useAi: boolean;
+  rotateAccounts?: boolean;
   dryRun?: boolean;
 }
 
@@ -32,7 +35,7 @@ export class JobEngine {
   };
   private paused = false;
   private stopped = false;
-  private confirmResolver: ((confirmed: boolean) => void) | null = null;
+  private confirmResolver: ((outcome: AssistedOutcome) => void) | null = null;
   private schedulerTimer: NodeJS.Timeout | null = null;
   private viralTimer: NodeJS.Timeout | null = null;
 
@@ -90,7 +93,7 @@ export class JobEngine {
     this.stopped = true;
     this.paused = false;
     if (this.confirmResolver) {
-      this.confirmResolver(false);
+      this.confirmResolver('error');
       this.confirmResolver = null;
     }
     this.emitState({
@@ -100,12 +103,14 @@ export class JobEngine {
     });
   }
 
-  confirmAssistedStep(confirmed: boolean): void {
+  confirmAssistedStep(outcome: boolean | AssistedOutcome): void {
     if (this.confirmResolver) {
       const res = this.confirmResolver;
       this.confirmResolver = null;
       this.emitState({ awaitingUserConfirmation: null });
-      res(confirmed);
+      const normalized: AssistedOutcome =
+        typeof outcome === 'boolean' ? (outcome ? 'success' : 'error') : outcome;
+      res(normalized);
     }
   }
 
@@ -131,14 +136,18 @@ export class JobEngine {
     }
 
     const allDestinations = this.store.listDestinations();
-    const targets = allDestinations.filter((d) => req.destinationIds.includes(d.id));
+    const destMap = new Map(allDestinations.map((d) => [d.id, d]));
+    const targets = req.destinationIds
+      .map((id) => destMap.get(id))
+      .filter((d): d is Destination => Boolean(d));
     if (targets.length === 0) {
       return { ok: false, error: 'Selecciona al menos un destino.' };
     }
 
     const accounts = this.store.listAccounts();
     const activeAccounts = accounts.filter((a) => req.accountIds.includes(a.id));
-    const fallbackAccount: Account = activeAccounts[0] ?? accounts[0];
+    const pool = activeAccounts.length > 0 ? activeAccounts : accounts;
+    const fallbackAccount: Account = pool[0];
 
     this.paused = false;
     this.stopped = false;
@@ -165,7 +174,9 @@ export class JobEngine {
       if (this.stopped) break;
 
       const dest: Destination = targets[i];
-      const acc = accounts.find((a) => a.id === dest.accountId) ?? fallbackAccount;
+      const acc = req.rotateAccounts
+        ? pool[i % pool.length]
+        : (accounts.find((a) => a.id === dest.accountId) ?? fallbackAccount);
 
       let text = resolveSpintax(req.text);
       if (req.useAi && aiConfig.apiKey) {
@@ -180,12 +191,12 @@ export class JobEngine {
 
       this.emitState({ currentStep: `Procesando ${dest.name} (${i + 1}/${targets.length})…` });
 
-      let ok = false;
+      let outcome: AssistedOutcome = 'error';
       let detail = '';
 
       if (req.dryRun) {
-        ok = true;
-        detail = 'Simulación (modo prueba) completada.';
+        outcome = 'success';
+        detail = `Simulación (cuenta: ${acc?.name ?? 'principal'}) completada.`;
       } else if (dest.kind === 'page' && acc?.authMode === 'graph_api' && acc.pageAccessToken) {
         const res = await publishToPageGraphApi(
           dest.externalId || dest.id,
@@ -193,7 +204,7 @@ export class JobEngine {
           text,
           req.link,
         );
-        ok = res.ok;
+        outcome = res.ok ? 'success' : 'error';
         detail = res.ok ? `Publicado en Fanpage vía Graph API (ID: ${res.postId})` : (res.error ?? 'Error Graph API');
       } else {
         // Assisted flow: copy text to clipboard and wait for explicit user confirmation
@@ -208,26 +219,23 @@ export class JobEngine {
             resolvedText: text,
           },
         });
-        ok = await new Promise<boolean>((resolve) => {
+        outcome = await new Promise<AssistedOutcome>((resolve) => {
           this.confirmResolver = resolve;
         });
-        detail = ok
-          ? 'Publicación confirmada por el usuario (flujo asistido).'
-          : 'Omitida o cancelada en flujo asistido.';
+        detail =
+          outcome === 'success'
+            ? `Publicado y confirmado (${acc?.name ?? 'asistido'}).`
+            : outcome === 'pending_approval'
+              ? `Enviado; pendiente de aprobación de admin (${acc?.name ?? 'asistido'}).`
+              : 'Omitida o cancelada en flujo asistido.';
       }
 
-      this.log(
-        'publish',
-        ok ? 'success' : 'error',
-        dest.name,
-        acc?.name,
-        detail,
-      );
+      this.log('publish', outcome, dest.name, acc?.name, detail);
 
       this.emitState({
         completed: i + 1,
-        succeeded: this.state.succeeded + (ok ? 1 : 0),
-        failed: this.state.failed + (ok ? 0 : 1),
+        succeeded: this.state.succeeded + (outcome === 'success' || outcome === 'pending_approval' ? 1 : 0),
+        failed: this.state.failed + (outcome === 'error' ? 1 : 0),
       });
 
       if (i < targets.length - 1 && !this.stopped) {
@@ -350,7 +358,7 @@ export class JobEngine {
 
   private log(
     kind: 'publish' | 'viral' | 'growth' | 'schedule' | 'system',
-    status: 'success' | 'error' | 'info' | 'warn',
+    status: 'success' | 'pending_approval' | 'error' | 'info' | 'warn',
     destinationName: string | undefined,
     accountName: string | undefined,
     message: string,

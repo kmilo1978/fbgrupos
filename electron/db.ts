@@ -9,6 +9,7 @@ import type {
   Campaign,
   Destination,
   DestinationKind,
+  JoinTemplate,
   ScheduledJob,
   ViralConfig,
 } from '../src/core/types';
@@ -22,6 +23,7 @@ export interface AppDataSnapshot {
   activityLogs: ActivityLog[];
   aiConfig: AiConfig;
   settings: AppSettings;
+  joinTemplates: JoinTemplate[];
   activeAccountId: string;
 }
 
@@ -101,6 +103,7 @@ export class SqliteStore {
         kind TEXT NOT NULL,
         name TEXT NOT NULL,
         url TEXT NOT NULL,
+        niche TEXT DEFAULT '',
         external_id TEXT DEFAULT '',
         member_count INTEGER,
         posts_per_day INTEGER,
@@ -158,6 +161,12 @@ export class SqliteStore {
         value_json TEXT NOT NULL
       );
     `);
+
+    try {
+      this.db.run("ALTER TABLE destinations ADD COLUMN niche TEXT DEFAULT ''");
+    } catch {
+      // Column already exists
+    }
 
     const countRes = this.db.exec('SELECT COUNT(*) FROM accounts');
     const count = Number(countRes[0]?.values[0]?.[0] ?? 0);
@@ -262,6 +271,7 @@ export class SqliteStore {
       kind: r.kind as DestinationKind,
       name: String(r.name),
       url: String(r.url),
+      niche: r.niche ? String(r.niche) : '',
       externalId: r.external_id ? String(r.external_id) : undefined,
       memberCount: r.member_count != null ? Number(r.member_count) : null,
       postsPerDay: r.posts_per_day != null ? Number(r.posts_per_day) : null,
@@ -272,11 +282,12 @@ export class SqliteStore {
 
   upsertDestination(dest: Destination): void {
     this.db.run(
-      `INSERT INTO destinations (id, account_id, kind, name, url, external_id, member_count, posts_per_day, selected, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `INSERT INTO destinations (id, account_id, kind, name, url, niche, external_id, member_count, posts_per_day, selected, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(id) DO UPDATE SET
          name = excluded.name,
          url = excluded.url,
+         niche = excluded.niche,
          external_id = excluded.external_id,
          member_count = excluded.member_count,
          posts_per_day = excluded.posts_per_day,
@@ -287,6 +298,7 @@ export class SqliteStore {
         dest.kind,
         dest.name,
         dest.url,
+        dest.niche ?? '',
         dest.externalId ?? '',
         dest.memberCount ?? null,
         dest.postsPerDay ?? null,
@@ -514,6 +526,7 @@ export class SqliteStore {
       activityLogs: this.listActivityLogs(),
       aiConfig: this.getSetting('aiConfig', DEFAULT_AI),
       settings: this.getSetting('appSettings', DEFAULT_SETTINGS),
+      joinTemplates: this.getSetting<JoinTemplate[]>('joinTemplates', []),
       activeAccountId: this.getSetting('activeAccountId', 'default'),
     };
   }

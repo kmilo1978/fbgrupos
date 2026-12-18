@@ -29,6 +29,7 @@ export interface Destination {
   kind: DestinationKind;
   name: string;
   url: string;
+  niche?: string;
   externalId?: string;
   memberCount?: number | null;
   postsPerDay?: number | null;
@@ -88,11 +89,17 @@ export interface ViralConfig {
 export interface ActivityLog {
   id: string;
   kind: 'publish' | 'viral' | 'growth' | 'schedule' | 'system';
-  status: 'success' | 'error' | 'info' | 'warn';
+  status: 'success' | 'pending_approval' | 'error' | 'info' | 'warn';
   destinationName?: string;
   accountName?: string;
   message: string;
   createdAt: number;
+}
+
+export interface JoinTemplate {
+  id: string;
+  title: string;
+  answer: string;
 }
 
 export interface AiConfig {

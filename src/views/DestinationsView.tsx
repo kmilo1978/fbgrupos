@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Plus, Trash2, Send, Upload, Square, Play, Search, Globe, Download } from 'lucide-react';
+import { Plus, Trash2, Send, Upload, Square, Play, Search, Globe, Download, Tag } from 'lucide-react';
 import type { AppSnapshot } from '../services/bridge';
 import { bridge } from '../services/bridge';
 import type { DestinationKind, MediaItem, NavTabId } from '../core/types';
@@ -20,6 +20,8 @@ export const DestinationsView: React.FC<DestinationsViewProps> = ({
 }) => {
   const [name, setName] = useState('');
   const [url, setUrl] = useState('');
+  const [niche, setNiche] = useState('');
+  const [nicheFilter, setNicheFilter] = useState('all');
   const [memberCount, setMemberCount] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [fbFeedback, setFbFeedback] = useState<string | null>(null);
@@ -29,12 +31,28 @@ export const DestinationsView: React.FC<DestinationsViewProps> = ({
   const [viralInterval, setViralInterval] = useState(snapshot.viralConfig.intervalMinutes);
   const [viralImages, setViralImages] = useState<MediaItem[]>(snapshot.viralConfig.images);
 
-  const items = useMemo(
+  const allForAccount = useMemo(
     () =>
       snapshot.destinations.filter(
         (d) => d.accountId === snapshot.activeAccountId && d.kind === kind,
       ),
     [snapshot.destinations, snapshot.activeAccountId, kind],
+  );
+
+  const niches = useMemo(
+    () =>
+      Array.from(
+        new Set(allForAccount.map((d) => (d.niche || '').trim()).filter(Boolean)),
+      ).sort(),
+    [allForAccount],
+  );
+
+  const items = useMemo(
+    () =>
+      nicheFilter === 'all'
+        ? allForAccount
+        : allForAccount.filter((d) => (d.niche || '').trim() === nicheFilter),
+    [allForAccount, nicheFilter],
   );
 
   const selectedCount = items.filter((d) => d.selected).length;
@@ -50,6 +68,7 @@ export const DestinationsView: React.FC<DestinationsViewProps> = ({
       kind,
       name: derivedName,
       url: cleanUrl,
+      niche: niche.trim(),
       memberCount: memberCount ? Number(memberCount) : null,
       postsPerDay: 12,
       selected: true,
@@ -57,8 +76,21 @@ export const DestinationsView: React.FC<DestinationsViewProps> = ({
     });
     setName('');
     setUrl('');
+    setNiche('');
     setMemberCount('');
     await onRefresh();
+  };
+
+  const handleExportCsv = async () => {
+    const header = 'Nombre,Nicho,URL,Miembros';
+    const rows = items.map(
+      (d) =>
+        `"${d.name.replace(/"/g, '""')}","${(d.niche || '').replace(/"/g, '""')}","${d.url}",${d.memberCount ?? ''}`,
+    );
+    await bridge.files.saveJson(
+      `fbgrupos-${kind === 'group' ? 'grupos' : 'fanpages'}.csv`,
+      [header, ...rows].join('\n'),
+    );
   };
 
   const handleStartViral = async () => {
@@ -94,6 +126,16 @@ export const DestinationsView: React.FC<DestinationsViewProps> = ({
             <Upload className="w-3.5 h-3.5 text-emerald-400" />
             Importar lista / CSV
           </button>
+          {items.length > 0 && (
+            <button
+              type="button"
+              onClick={() => void handleExportCsv()}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#121A1F] border border-[#1E2A31] hover:border-slate-600 text-xs text-slate-200"
+            >
+              <Download className="w-3.5 h-3.5 text-emerald-400" />
+              Exportar CSV
+            </button>
+          )}
           {items.length > 0 && (
             <button
               type="button"
@@ -181,13 +223,20 @@ export const DestinationsView: React.FC<DestinationsViewProps> = ({
 
       <form
         onSubmit={handleAdd}
-        className="bg-[#121A1F] border border-[#1E2A31] rounded-xl p-4 grid grid-cols-1 md:grid-cols-4 gap-3"
+        className="bg-[#121A1F] border border-[#1E2A31] rounded-xl p-4 grid grid-cols-1 md:grid-cols-5 gap-3"
       >
         <input
           type="text"
           value={name}
           onChange={(e) => setName(e.target.value)}
           placeholder="Nombre (opcional)"
+          className="bg-[#0B1114] border border-[#1E2A31] rounded-lg px-3 py-2 text-xs text-slate-100"
+        />
+        <input
+          type="text"
+          value={niche}
+          onChange={(e) => setNiche(e.target.value)}
+          placeholder="Nicho (ej. Ventas)"
           className="bg-[#0B1114] border border-[#1E2A31] rounded-lg px-3 py-2 text-xs text-slate-100"
         />
         <input
@@ -209,7 +258,7 @@ export const DestinationsView: React.FC<DestinationsViewProps> = ({
               value={memberCount}
               onChange={(e) => setMemberCount(e.target.value)}
               placeholder="Miembros"
-              className="w-24 bg-[#0B1114] border border-[#1E2A31] rounded-lg px-2 py-2 text-xs text-slate-100"
+              className="w-20 bg-[#0B1114] border border-[#1E2A31] rounded-lg px-2 py-2 text-xs text-slate-100"
             />
           )}
           <button
@@ -221,6 +270,37 @@ export const DestinationsView: React.FC<DestinationsViewProps> = ({
           </button>
         </div>
       </form>
+
+      {niches.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Tag className="w-3.5 h-3.5 text-slate-500 mr-1" />
+          <button
+            type="button"
+            onClick={() => setNicheFilter('all')}
+            className={`px-2.5 py-1 rounded-lg text-xs border ${
+              nicheFilter === 'all'
+                ? 'bg-emerald-500/15 border-emerald-500 text-emerald-400'
+                : 'bg-[#121A1F] border-[#1E2A31] text-slate-400'
+            }`}
+          >
+            Todos ({allForAccount.length})
+          </button>
+          {niches.map((n) => (
+            <button
+              key={n}
+              type="button"
+              onClick={() => setNicheFilter(n)}
+              className={`px-2.5 py-1 rounded-lg text-xs border ${
+                nicheFilter === n
+                  ? 'bg-emerald-500/15 border-emerald-500 text-emerald-400'
+                  : 'bg-[#121A1F] border-[#1E2A31] text-slate-400'
+              }`}
+            >
+              {n}
+            </button>
+          ))}
+        </div>
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
         <div className="lg:col-span-2 bg-[#121A1F] border border-[#1E2A31] rounded-xl p-4 space-y-2">
@@ -245,7 +325,14 @@ export const DestinationsView: React.FC<DestinationsViewProps> = ({
                     className="accent-emerald-500"
                   />
                   <div className="min-w-0">
-                    <div className="text-xs font-medium text-white truncate">{item.name}</div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs font-medium text-white truncate">{item.name}</span>
+                      {item.niche && (
+                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 shrink-0">
+                          {item.niche}
+                        </span>
+                      )}
+                    </div>
                     <div className="text-[11px] text-slate-500 truncate">{item.url}</div>
                   </div>
                 </label>

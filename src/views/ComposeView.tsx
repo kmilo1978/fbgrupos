@@ -13,6 +13,9 @@ import {
   X,
   Film,
   Copy,
+  ArrowUp,
+  ArrowDown,
+  Clock,
 } from 'lucide-react';
 import type { AppSnapshot } from '../services/bridge';
 import { bridge } from '../services/bridge';
@@ -53,6 +56,7 @@ export const ComposeView: React.FC<ComposeViewProps> = ({
   );
   const [delaySeconds, setDelaySeconds] = useState(initialCampaign?.delaySeconds ?? 60);
   const [useAi, setUseAi] = useState(initialCampaign?.useAi ?? false);
+  const [rotateAccounts, setRotateAccounts] = useState(false);
   const [dryRun, setDryRun] = useState(true);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [scheduleModalOpen, setScheduleModalOpen] = useState(false);
@@ -74,6 +78,17 @@ export const ComposeView: React.FC<ComposeViewProps> = ({
     setSelectedDestIds((prev) =>
       prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
     );
+  };
+
+  const moveDest = (id: string, dir: -1 | 1) => {
+    setSelectedDestIds((prev) => {
+      const idx = prev.indexOf(id);
+      const nextIdx = idx + dir;
+      if (idx < 0 || nextIdx < 0 || nextIdx >= prev.length) return prev;
+      const copy = [...prev];
+      [copy[idx], copy[nextIdx]] = [copy[nextIdx], copy[idx]];
+      return copy;
+    });
   };
 
   const toggleAccount = (id: string) => {
@@ -135,6 +150,7 @@ export const ComposeView: React.FC<ComposeViewProps> = ({
       accountIds: selectedAccountIds,
       delaySeconds,
       useAi,
+      rotateAccounts,
       dryRun,
     });
     if (!res.ok && res.error) {
@@ -251,15 +267,23 @@ export const ComposeView: React.FC<ComposeViewProps> = ({
             </button>
             <button
               type="button"
-              onClick={() => void bridge.jobs.confirmAssisted(true)}
+              onClick={() => void bridge.jobs.confirmAssisted('success')}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500 text-slate-950 text-xs font-semibold"
             >
               <Check className="w-3.5 h-3.5" />
-              Confirmar publicado
+              Publicado
             </button>
             <button
               type="button"
-              onClick={() => void bridge.jobs.confirmAssisted(false)}
+              onClick={() => void bridge.jobs.confirmAssisted('pending_approval')}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500/20 text-amber-300 text-xs font-medium"
+            >
+              <Clock className="w-3.5 h-3.5" />
+              Pendiente de admin
+            </button>
+            <button
+              type="button"
+              onClick={() => void bridge.jobs.confirmAssisted('error')}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-500/20 text-red-300 text-xs"
             >
               <X className="w-3.5 h-3.5" />
@@ -417,7 +441,57 @@ export const ComposeView: React.FC<ComposeViewProps> = ({
                   <span>{a.name}</span>
                 </label>
               ))}
+              {selectedAccountIds.length > 1 && (
+                <div className="pt-2">
+                  <Switch
+                    checked={rotateAccounts}
+                    onChange={setRotateAccounts}
+                    label="Rotación multi-cuenta"
+                    description="Alterna destinos entre las cuentas seleccionadas."
+                  />
+                </div>
+              )}
             </div>
+
+            {selectedDestIds.length > 1 && (
+              <div className="pt-2 border-t border-[#1E2A31] space-y-1.5">
+                <span className="text-[11px] font-medium text-slate-400">Orden de la cola</span>
+                <div className="max-h-28 overflow-y-auto space-y-1">
+                  {selectedDestIds.map((id, idx) => {
+                    const d = snapshot.destinations.find((x) => x.id === id);
+                    if (!d) return null;
+                    return (
+                      <div
+                        key={id}
+                        className="flex items-center justify-between text-[11px] bg-[#0B1114] border border-[#1E2A31] rounded px-2 py-1"
+                      >
+                        <span className="truncate text-slate-300">
+                          {idx + 1}. {d.name}
+                        </span>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => moveDest(id, -1)}
+                            className="text-slate-400 hover:text-white"
+                            title="Subir"
+                          >
+                            <ArrowUp className="w-3 h-3" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => moveDest(id, 1)}
+                            className="text-slate-400 hover:text-white"
+                            title="Bajar"
+                          >
+                            <ArrowDown className="w-3 h-3" />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="bg-[#121A1F] border border-[#1E2A31] rounded-xl p-4 space-y-2">

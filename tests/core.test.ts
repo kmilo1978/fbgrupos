@@ -214,4 +214,56 @@ describe('AI Client & Meta Graph helpers (F-09, F-12, F-13)', () => {
       { name: 'Grupo Dos', url: 'https://www.facebook.com/groups/dos' },
     ]);
   });
+
+  it('supports niche segmentation, pending_approval outcome, and round-robin account rotation', async () => {
+    const store = await SqliteStore.create(null);
+    store.upsertAccount({
+      id: 'accB',
+      name: 'Cuenta B',
+      authMode: 'assisted',
+      status: 'connected',
+      createdAt: 1000,
+    });
+    store.upsertDestination({
+      id: 'g1',
+      accountId: 'default',
+      kind: 'group',
+      name: 'Grupo 1',
+      url: 'https://facebook.com/groups/1',
+      niche: 'Ventas',
+      selected: true,
+      createdAt: 1000,
+    });
+    store.upsertDestination({
+      id: 'g2',
+      accountId: 'default',
+      kind: 'group',
+      name: 'Grupo 2',
+      url: 'https://facebook.com/groups/2',
+      niche: 'Ventas',
+      selected: true,
+      createdAt: 1000,
+    });
+    expect(store.listDestinations('default', 'group')[0].niche).toBe('Ventas');
+
+    const engine = new JobEngine(store, () => {}, () => {});
+    const queuePromise = engine.runPublishQueue({
+      text: 'Hola nicho',
+      destinationIds: ['g1', 'g2'],
+      accountIds: ['default', 'accB'],
+      delaySeconds: 1,
+      useAi: false,
+      rotateAccounts: true,
+    });
+
+    await new Promise((r) => setTimeout(r, 40));
+    engine.confirmAssistedStep('pending_approval');
+    await new Promise((r) => setTimeout(r, 1100));
+    engine.confirmAssistedStep('success');
+    await queuePromise;
+
+    const logs = store.listActivityLogs();
+    expect(logs.some((l) => l.status === 'pending_approval')).toBe(true);
+    expect(logs.some((l) => l.accountName === 'Cuenta B')).toBe(true);
+  });
 });
