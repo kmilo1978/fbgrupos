@@ -8,6 +8,7 @@ import {
   Image,
   Video,
   KeyRound,
+  CalendarClock,
 } from 'lucide-react';
 import type { AppSnapshot } from '../services/bridge';
 import { bridge } from '../services/bridge';
@@ -40,6 +41,12 @@ export const ThreadsView: React.FC<ThreadsViewProps> = ({ snapshot, onRefresh })
   const [parts, setParts] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [scheduleOpen, setScheduleOpen] = useState(false);
+  const [scheduleAt, setScheduleAt] = useState(() => {
+    const d = new Date(Date.now() + 3_600_000);
+    return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+  });
+  const [repeatDaily, setRepeatDaily] = useState(false);
 
   const linkCount = useMemo(() => countLinksInText(text), [text]);
   const overLinks = linkCount > THREADS_MAX_LINKS;
@@ -229,6 +236,15 @@ export const ThreadsView: React.FC<ThreadsViewProps> = ({ snapshot, onRefresh })
               <Copy className="w-3.5 h-3.5" />
               Copiar y abrir Threads
             </button>
+            <button
+              type="button"
+              disabled={!text.trim()}
+              onClick={() => setScheduleOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#0B1114] border border-[#1E2A31] text-slate-200 text-xs disabled:opacity-40"
+            >
+              <CalendarClock className="w-3.5 h-3.5 text-emerald-400" />
+              Programar
+            </button>
           </div>
 
           {previewParts.length > 0 && (
@@ -285,6 +301,124 @@ export const ThreadsView: React.FC<ThreadsViewProps> = ({ snapshot, onRefresh })
           </p>
         </div>
       </div>
+
+      {scheduleOpen && (
+        <div className="fixed inset-0 bg-black/70 flex items-center justify-center p-4 z-50">
+          <div className="bg-[#121A1F] border border-[#1E2A31] rounded-xl p-5 w-full max-w-md space-y-4">
+            <h2 className="text-base font-semibold text-white">Programar hilo en Threads</h2>
+            <div className="flex flex-wrap gap-1.5">
+              {[
+                { label: 'En 1 hora', getDate: () => new Date(Date.now() + 3_600_000) },
+                {
+                  label: 'Hoy 8 p. m.',
+                  getDate: () => {
+                    const d = new Date();
+                    d.setHours(20, 0, 0, 0);
+                    if (d.getTime() <= Date.now()) d.setDate(d.getDate() + 1);
+                    return d;
+                  },
+                },
+                {
+                  label: 'Mañana 9 a. m.',
+                  getDate: () => {
+                    const d = new Date();
+                    d.setDate(d.getDate() + 1);
+                    d.setHours(9, 0, 0, 0);
+                    return d;
+                  },
+                },
+                {
+                  label: 'Mañana 8 p. m.',
+                  getDate: () => {
+                    const d = new Date();
+                    d.setDate(d.getDate() + 1);
+                    d.setHours(20, 0, 0, 0);
+                    return d;
+                  },
+                },
+              ].map((preset) => (
+                <button
+                  key={preset.label}
+                  type="button"
+                  onClick={() => {
+                    const d = preset.getDate();
+                    setScheduleAt(
+                      new Date(d.getTime() - d.getTimezoneOffset() * 60_000)
+                        .toISOString()
+                        .slice(0, 16),
+                    );
+                  }}
+                  className="px-2.5 py-1 rounded-md bg-[#0B1114] border border-[#1E2A31] hover:border-emerald-500/50 text-[11px] text-slate-200"
+                >
+                  {preset.label}
+                </button>
+              ))}
+            </div>
+            <input
+              type="datetime-local"
+              value={scheduleAt}
+              onChange={(e) => setScheduleAt(e.target.value)}
+              className="w-full bg-[#0B1114] border border-[#1E2A31] rounded-lg px-3 py-2 text-sm text-slate-100"
+            />
+            <label className="flex items-center gap-2 text-xs text-slate-300">
+              <input
+                type="checkbox"
+                checked={repeatDaily}
+                onChange={(e) => setRepeatDaily(e.target.checked)}
+                className="accent-emerald-500"
+              />
+              Repetir cada día a esta misma hora
+            </label>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setScheduleOpen(false)}
+                className="px-3 py-2 rounded-lg text-xs text-slate-300 hover:bg-slate-800"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  const runAt = new Date(scheduleAt).getTime();
+                  if (Number.isNaN(runAt) || runAt <= Date.now()) {
+                    setFeedback('Elige una fecha y hora futura.');
+                    return;
+                  }
+                  await bridge.data.saveSchedule({
+                    id: crypto.randomUUID(),
+                    campaignId: null,
+                    title: `[Threads] ${(previewParts[0] || text).slice(0, 36)}`,
+                    payload: {
+                      name: topicTag ? `Threads #${topicTag}` : 'Threads',
+                      text: previewParts.join('\n\n'),
+                      link: imageUrl || videoUrl || '',
+                      commentText: '',
+                      media: [],
+                      destinationKind: 'page',
+                      destinationIds: [],
+                      accountIds: [snapshot.activeAccountId],
+                      delaySeconds: 15,
+                      parallelAccounts: false,
+                      useAi: false,
+                    },
+                    runAt,
+                    repeatDaily,
+                    status: 'pending',
+                    createdAt: Date.now(),
+                  });
+                  setScheduleOpen(false);
+                  setFeedback('Hilo programado en «Programador».');
+                  await onRefresh();
+                }}
+                className="px-4 py-2 rounded-lg bg-emerald-500 text-slate-950 text-xs font-semibold"
+              >
+                Guardar programación
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
