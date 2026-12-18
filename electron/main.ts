@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, ipcMain, nativeImage, shell } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -27,6 +27,7 @@ async function createWindow(): Promise<void> {
     store,
     (state) => broadcast('jobs:stateChanged', state),
     () => broadcast('data:changed'),
+    (text) => clipboard.writeText(text),
   );
   engine.startTimers();
 
@@ -171,12 +172,24 @@ function registerIpc(): void {
       const stat = fs.statSync(p);
       const ext = path.extname(p).toLowerCase();
       const isVideo = ['.mp4', '.mov', '.webm', '.mkv', '.avi'].includes(ext);
+      let previewUrl: string | undefined;
+      if (!isVideo) {
+        try {
+          const img = nativeImage.createFromPath(p);
+          if (!img.isEmpty()) {
+            previewUrl = img.resize({ width: 160 }).toDataURL();
+          }
+        } catch {
+          previewUrl = undefined;
+        }
+      }
       return {
         id: crypto.randomUUID(),
         path: p,
         name: path.basename(p),
         kind: isVideo ? 'video' : 'image',
         sizeBytes: stat.size,
+        previewUrl,
       };
     });
     return items;
@@ -200,6 +213,21 @@ function registerIpc(): void {
     if (res.canceled || !res.filePaths.length) return { ok: false };
     const content = fs.readFileSync(res.filePaths[0], 'utf-8');
     return { ok: true, content };
+  });
+
+  ipcMain.handle('files:openText', async () => {
+    const res = await dialog.showOpenDialog({
+      properties: ['openFile'],
+      filters: [{ name: 'Lista de texto o CSV', extensions: ['txt', 'csv'] }],
+    });
+    if (res.canceled || !res.filePaths.length) return { ok: false };
+    const content = fs.readFileSync(res.filePaths[0], 'utf-8');
+    return { ok: true, content };
+  });
+
+  ipcMain.handle('clipboard:write', (_e, text: string) => {
+    clipboard.writeText(text);
+    return { ok: true };
   });
 
   ipcMain.handle('shell:openExternal', (_e, url: string) => {

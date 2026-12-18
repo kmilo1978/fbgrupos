@@ -20,6 +20,7 @@ export class JobEngine {
   private store: SqliteStore;
   private onStateChange: (state: JobState) => void;
   private onDataChange: () => void;
+  private onCopyClipboard?: (text: string) => void;
   private state: JobState = {
     status: 'idle',
     total: 0,
@@ -39,10 +40,12 @@ export class JobEngine {
     store: SqliteStore,
     onStateChange: (state: JobState) => void,
     onDataChange: () => void,
+    onCopyClipboard?: (text: string) => void,
   ) {
     this.store = store;
     this.onStateChange = onStateChange;
     this.onDataChange = onDataChange;
+    this.onCopyClipboard = onCopyClipboard;
   }
 
   getState(): JobState {
@@ -193,10 +196,12 @@ export class JobEngine {
         ok = res.ok;
         detail = res.ok ? `Publicado en Fanpage vía Graph API (ID: ${res.postId})` : (res.error ?? 'Error Graph API');
       } else {
-        // Assisted flow: wait for explicit user confirmation instead of unauthorized DOM automation
+        // Assisted flow: copy text to clipboard and wait for explicit user confirmation
+        this.onCopyClipboard?.(text);
         this.emitState({
-          currentStep: `Esperando confirmación asistida para ${dest.name}`,
+          currentStep: `Texto copiado al portapapeles · Esperando confirmación para ${dest.name}`,
           awaitingUserConfirmation: {
+            accountId: acc?.id ?? 'default',
             destinationId: dest.id,
             destinationName: dest.name,
             url: dest.url,

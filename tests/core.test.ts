@@ -15,6 +15,7 @@ import {
   filterDestinationsForGrowth,
   publishToPageGraphApi,
 } from '../src/core/metaGraph';
+import { parseBulkDestinations } from '../src/core/bulkImport';
 import { SqliteStore } from '../electron/db';
 import { createScheduledJobRecord, JobEngine } from '../electron/jobEngine';
 
@@ -198,5 +199,19 @@ describe('AI Client & Meta Graph helpers (F-09, F-12, F-13)', () => {
     ) as unknown as typeof fetch;
     expect((await fetchManagedPages('tok', mockGraphFetch)).pages).toHaveLength(1);
     expect((await publishToPageGraphApi('123', 'tok', 'Hola', undefined, mockGraphFetch)).ok).toBe(true);
+  });
+
+  it('parses and deduplicates bulk group/page lists from CSV or plain URLs', () => {
+    const raw = `
+      https://www.facebook.com/groups/uno/
+      Grupo Dos,https://www.facebook.com/groups/dos
+      https://www.facebook.com/groups/uno
+      linea invalida sin url
+    `;
+    const parsed = parseBulkDestinations(raw);
+    expect(parsed).toEqual([
+      { name: 'uno', url: 'https://www.facebook.com/groups/uno' },
+      { name: 'Grupo Dos', url: 'https://www.facebook.com/groups/dos' },
+    ]);
   });
 });

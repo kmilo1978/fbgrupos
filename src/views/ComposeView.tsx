@@ -11,6 +11,8 @@ import {
   ExternalLink,
   Check,
   X,
+  Film,
+  Copy,
 } from 'lucide-react';
 import type { AppSnapshot } from '../services/bridge';
 import { bridge } from '../services/bridge';
@@ -212,8 +214,13 @@ export const ComposeView: React.FC<ComposeViewProps> = ({
 
       {jobState.awaitingUserConfirmation && (
         <div className="bg-amber-950/40 border border-amber-500/50 rounded-xl p-4 space-y-3">
-          <div className="text-sm font-semibold text-amber-300">
-            Confirmación asistida: {jobState.awaitingUserConfirmation.destinationName}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="text-sm font-semibold text-amber-300">
+              Confirmación asistida: {jobState.awaitingUserConfirmation.destinationName}
+            </div>
+            <span className="text-[11px] px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300">
+              Texto copiado al portapapeles (Ctrl+V)
+            </span>
           </div>
           <p className="text-xs text-slate-300 whitespace-pre-wrap bg-[#0B1114] p-3 rounded-lg border border-[#1E2A31]">
             {jobState.awaitingUserConfirmation.resolvedText}
@@ -221,13 +228,25 @@ export const ComposeView: React.FC<ComposeViewProps> = ({
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
+              onClick={async () => {
+                const info = jobState.awaitingUserConfirmation!;
+                await bridge.clipboard.write(info.resolvedText);
+                await bridge.fb.openBrowser(info.accountId, info.url);
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#121A1F] border border-emerald-500/40 text-xs text-emerald-300"
+            >
+              <ExternalLink className="w-3.5 h-3.5" />
+              Abrir en ventana de Facebook
+            </button>
+            <button
+              type="button"
               onClick={() =>
-                void bridge.shell.openExternal(jobState.awaitingUserConfirmation!.url)
+                void bridge.clipboard.write(jobState.awaitingUserConfirmation!.resolvedText)
               }
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#121A1F] border border-[#1E2A31] text-xs text-slate-200"
             >
-              <ExternalLink className="w-3.5 h-3.5" />
-              Abrir destino en navegador
+              <Copy className="w-3.5 h-3.5" />
+              Copiar texto
             </button>
             <button
               type="button"
@@ -318,25 +337,36 @@ export const ComposeView: React.FC<ComposeViewProps> = ({
                 JPG, PNG, GIF, WEBP, MP4, MOV
               </div>
             ) : (
-              <ul className="space-y-1.5">
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
                 {media.map((m) => (
-                  <li
+                  <div
                     key={m.id}
-                    className="flex items-center justify-between text-xs bg-[#0B1114] border border-[#1E2A31] rounded-lg px-3 py-2"
+                    className="relative bg-[#0B1114] border border-[#1E2A31] rounded-lg p-2 flex flex-col gap-1.5"
                   >
-                    <span className="text-slate-200 truncate">
-                      [{m.kind}] {m.name}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setMedia((prev) => prev.filter((x) => x.id !== m.id))}
-                      className="text-slate-400 hover:text-red-400"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </li>
+                    {m.kind === 'image' && m.previewUrl ? (
+                      <img
+                        src={m.previewUrl}
+                        alt={m.name}
+                        className="w-full h-24 object-cover rounded"
+                      />
+                    ) : (
+                      <div className="w-full h-24 rounded bg-[#121A1F] flex items-center justify-center text-slate-400">
+                        <Film className="w-6 h-6" />
+                      </div>
+                    )}
+                    <div className="flex items-center justify-between gap-1 text-[11px]">
+                      <span className="text-slate-300 truncate">{m.name}</span>
+                      <button
+                        type="button"
+                        onClick={() => setMedia((prev) => prev.filter((x) => x.id !== m.id))}
+                        className="text-slate-400 hover:text-red-400 shrink-0"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
                 ))}
-              </ul>
+              </div>
             )}
           </div>
         </div>
@@ -498,6 +528,56 @@ export const ComposeView: React.FC<ComposeViewProps> = ({
         <div className="fixed inset-0 bg-black/70 flex items-center justify-center p-4 z-50">
           <div className="bg-[#121A1F] border border-[#1E2A31] rounded-xl p-5 w-full max-w-md space-y-4">
             <h2 className="text-base font-semibold text-white">Programar publicación</h2>
+            <div className="flex flex-wrap gap-1.5">
+              {[
+                {
+                  label: 'En 1 hora',
+                  getDate: () => new Date(Date.now() + 3_600_000),
+                },
+                {
+                  label: 'Hoy 8 p. m.',
+                  getDate: () => {
+                    const d = new Date();
+                    d.setHours(20, 0, 0, 0);
+                    if (d.getTime() <= Date.now()) d.setDate(d.getDate() + 1);
+                    return d;
+                  },
+                },
+                {
+                  label: 'Mañana 9 a. m.',
+                  getDate: () => {
+                    const d = new Date();
+                    d.setDate(d.getDate() + 1);
+                    d.setHours(9, 0, 0, 0);
+                    return d;
+                  },
+                },
+                {
+                  label: 'Mañana 8 p. m.',
+                  getDate: () => {
+                    const d = new Date();
+                    d.setDate(d.getDate() + 1);
+                    d.setHours(20, 0, 0, 0);
+                    return d;
+                  },
+                },
+              ].map((preset) => (
+                <button
+                  key={preset.label}
+                  type="button"
+                  onClick={() => {
+                    const d = preset.getDate();
+                    const local = new Date(d.getTime() - d.getTimezoneOffset() * 60_000)
+                      .toISOString()
+                      .slice(0, 16);
+                    setScheduleAt(local);
+                  }}
+                  className="px-2.5 py-1 rounded-md bg-[#0B1114] border border-[#1E2A31] hover:border-emerald-500/50 text-[11px] text-slate-200"
+                >
+                  {preset.label}
+                </button>
+              ))}
+            </div>
             <input
               type="datetime-local"
               value={scheduleAt}

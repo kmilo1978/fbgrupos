@@ -68,6 +68,10 @@ interface ElectronApi {
     pickMedia: () => Promise<MediaItem[]>;
     saveJson: (defaultName: string, content: string) => Promise<{ ok: boolean }>;
     openJson: () => Promise<{ ok: boolean; content?: string }>;
+    openText: () => Promise<{ ok: boolean; content?: string }>;
+  };
+  clipboard: {
+    write: (text: string) => Promise<{ ok: boolean }>;
   };
   shell: {
     openExternal: (url: string) => Promise<void>;
@@ -330,6 +334,13 @@ export const bridge: ElectronApi = window.fbgruposApi ?? {
       return { ok: true };
     },
     openJson: async () => ({ ok: false }),
+    openText: async () => ({ ok: false }),
+  },
+  clipboard: {
+    write: async (text) => {
+      await navigator.clipboard?.writeText(text);
+      return { ok: true };
+    },
   },
   shell: {
     openExternal: async (url) => {

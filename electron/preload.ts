@@ -44,6 +44,10 @@ contextBridge.exposeInMainWorld('fbgruposApi', {
     pickMedia: () => invoke('files:pickMedia'),
     saveJson: (defaultName: string, content: string) => invoke('files:saveJson', defaultName, content),
     openJson: () => invoke('files:openJson'),
+    openText: () => invoke('files:openText'),
+  },
+  clipboard: {
+    write: (text: string) => invoke('clipboard:write', text),
   },
   shell: {
     openExternal: (url: string) => invoke('shell:openExternal', url),

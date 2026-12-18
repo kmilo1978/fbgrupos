@@ -117,6 +117,7 @@ export interface JobState {
   failed: number;
   currentStep: string;
   awaitingUserConfirmation?: {
+    accountId: string;
     destinationId: string;
     destinationName: string;
     url: string;

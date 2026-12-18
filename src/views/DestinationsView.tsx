@@ -3,6 +3,7 @@ import { Plus, Trash2, Send, Upload, Square, Play, Search, Globe, Download } fro
 import type { AppSnapshot } from '../services/bridge';
 import { bridge } from '../services/bridge';
 import type { DestinationKind, MediaItem, NavTabId } from '../core/types';
+import { parseBulkDestinations } from '../core/bulkImport';
 
 interface DestinationsViewProps {
   kind: DestinationKind;
@@ -22,6 +23,8 @@ export const DestinationsView: React.FC<DestinationsViewProps> = ({
   const [memberCount, setMemberCount] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [fbFeedback, setFbFeedback] = useState<string | null>(null);
+  const [bulkOpen, setBulkOpen] = useState(false);
+  const [bulkText, setBulkText] = useState('');
   const [viralCaption, setViralCaption] = useState(snapshot.viralConfig.caption);
   const [viralInterval, setViralInterval] = useState(snapshot.viralConfig.intervalMinutes);
   const [viralImages, setViralImages] = useState<MediaItem[]>(snapshot.viralConfig.images);
@@ -82,18 +85,28 @@ export const DestinationsView: React.FC<DestinationsViewProps> = ({
             Administra tus {kind === 'group' ? 'grupos' : 'páginas'} para la cuenta activa.
           </p>
         </div>
-        {items.length > 0 && (
+        <div className="flex flex-wrap gap-2">
           <button
             type="button"
-            onClick={async () => {
-              await bridge.data.clearDestinations(snapshot.activeAccountId, kind);
-              await onRefresh();
-            }}
-            className="px-3 py-2 rounded-lg bg-[#121A1F] border border-[#1E2A31] text-xs text-red-400"
+            onClick={() => setBulkOpen(true)}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#121A1F] border border-[#1E2A31] hover:border-emerald-500/40 text-xs text-slate-200"
           >
-            Vaciar lista
+            <Upload className="w-3.5 h-3.5 text-emerald-400" />
+            Importar lista / CSV
           </button>
-        )}
+          {items.length > 0 && (
+            <button
+              type="button"
+              onClick={async () => {
+                await bridge.data.clearDestinations(snapshot.activeAccountId, kind);
+                await onRefresh();
+              }}
+              className="px-3 py-2 rounded-lg bg-[#121A1F] border border-[#1E2A31] text-xs text-red-400"
+            >
+              Vaciar lista
+            </button>
+          )}
+        </div>
       </div>
 
       <div className="bg-[#121A1F] border border-[#1E2A31] rounded-xl p-4 space-y-3">
@@ -353,6 +366,78 @@ export const DestinationsView: React.FC<DestinationsViewProps> = ({
                 Iniciar modo viral
               </button>
             )}
+          </div>
+        </div>
+      )}
+
+      {bulkOpen && (
+        <div className="fixed inset-0 bg-black/70 flex items-center justify-center p-4 z-50">
+          <div className="bg-[#121A1F] border border-[#1E2A31] rounded-xl p-5 w-full max-w-lg space-y-4">
+            <div className="flex items-center justify-between">
+              <h2 className="text-base font-semibold text-white">
+                Importar lista de {kind === 'group' ? 'grupos' : 'fanpages'}
+              </h2>
+              <button
+                type="button"
+                onClick={async () => {
+                  const res = await bridge.files.openText();
+                  if (res.ok && res.content) {
+                    setBulkText(res.content);
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0B1114] border border-[#1E2A31] text-xs text-slate-200"
+              >
+                <Upload className="w-3.5 h-3.5" />
+                Cargar .txt / .csv
+              </button>
+            </div>
+            <p className="text-xs text-slate-400">
+              Pega un enlace por línea o usa formato <span className="font-mono">Nombre,URL</span>.
+            </p>
+            <textarea
+              rows={7}
+              value={bulkText}
+              onChange={(e) => setBulkText(e.target.value)}
+              placeholder={`https://www.facebook.com/groups/ejemplo1\nVentas Centro,https://www.facebook.com/groups/ejemplo2`}
+              className="w-full bg-[#0B1114] border border-[#1E2A31] rounded-lg p-3 text-xs font-mono text-slate-100"
+            />
+            <div className="flex items-center justify-between text-xs text-slate-400">
+              <span>{parseBulkDestinations(bulkText).length} enlace(s) válido(s) detectado(s)</span>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setBulkOpen(false)}
+                  className="px-3 py-2 rounded-lg text-slate-300 hover:bg-slate-800"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  disabled={parseBulkDestinations(bulkText).length === 0}
+                  onClick={async () => {
+                    const parsed = parseBulkDestinations(bulkText);
+                    for (const entry of parsed) {
+                      await bridge.data.saveDestination({
+                        id: crypto.randomUUID(),
+                        accountId: snapshot.activeAccountId,
+                        kind,
+                        name: entry.name,
+                        url: entry.url,
+                        selected: true,
+                        createdAt: Date.now(),
+                      });
+                    }
+                    setBulkText('');
+                    setBulkOpen(false);
+                    setFbFeedback(`Se importaron ${parsed.length} destino(s) correctamente.`);
+                    await onRefresh();
+                  }}
+                  className="px-4 py-2 rounded-lg bg-emerald-500 disabled:opacity-40 text-slate-950 font-semibold"
+                >
+                  Importar todo
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       )}
