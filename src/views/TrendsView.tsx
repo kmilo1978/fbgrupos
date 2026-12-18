@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   Flame,
   RefreshCw,
@@ -10,11 +10,25 @@ import {
   Check,
   Copy,
   ExternalLink,
+  Download,
+  Palette,
+  Upload,
+  FileText,
+  ChevronDown,
+  ChevronUp,
+  X,
 } from 'lucide-react';
 import type { AppSnapshot } from '../services/bridge';
 import { bridge } from '../services/bridge';
 import type { TrendItem, TrendSource } from '../core/trends';
 import { buildThreadsSearchUrl } from '../core/threads';
+import {
+  buildBrandPromptContext,
+  loadBrandKit,
+  renderBrandedTrendCards,
+  saveBrandKit,
+  type BrandKit,
+} from '../core/brandKit';
 
 interface TrendsViewProps {
   snapshot: AppSnapshot;
@@ -69,8 +83,72 @@ export const TrendsView: React.FC<TrendsViewProps> = ({
   const [threadsPost, setThreadsPost] = useState('');
   const [imagePrompts, setImagePrompts] = useState<string[]>([]);
   const [imageUrls, setImageUrls] = useState<string[]>([]);
-  const [imageSource, setImageSource] = useState<'openai' | 'pollinations' | null>(null);
+  const [imageSource, setImageSource] = useState<'openai' | 'branded_local' | 'pollinations' | null>(null);
   const [selectedImageIdx, setSelectedImageIdx] = useState<number>(0);
+  const [brandKit, setBrandKit] = useState<BrandKit>(() => loadBrandKit());
+  const [brandOpen, setBrandOpen] = useState<boolean>(false);
+  const [lastHeadline, setLastHeadline] = useState<string>('');
+  const [lastSubline, setLastSubline] = useState<string>('');
+  const logoInputRef = useRef<HTMLInputElement | null>(null);
+  const mdInputRef = useRef<HTMLInputElement | null>(null);
+
+  const updateBrandKit = (patch: Partial<BrandKit>) => {
+    setBrandKit((prev) => {
+      const next = { ...prev, ...patch };
+      saveBrandKit(next);
+      return next;
+    });
+  };
+
+  const handleLogoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        updateBrandKit({ logoDataUrl: reader.result });
+        setFeedback(`Logo «${file.name}» guardado en tu identidad de marca.`);
+      }
+    };
+    reader.readAsDataURL(file);
+    e.target.value = '';
+  };
+
+  const handleMdUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        updateBrandKit({ brandMd: reader.result, brandMdFileName: file.name });
+        setFeedback(`Guía de identidad «${file.name}» cargada y guardada.`);
+      }
+    };
+    reader.readAsText(file, 'utf-8');
+    e.target.value = '';
+  };
+
+  const handleDownloadDataUrl = (dataUrl: string, idx: number) => {
+    const a = document.createElement('a');
+    a.href = dataUrl;
+    a.download = `trend-marca-opcion-${idx + 1}.png`;
+    a.click();
+  };
+
+  const handleRegenerateCards = async () => {
+    if (!lastHeadline) return;
+    const cards = await renderBrandedTrendCards({
+      kit: brandKit,
+      headline: lastHeadline,
+      subline: lastSubline || '¿Cómo impacta esto en tu sector? Déjanos tu opinión.',
+      badge: 'TENDENCIA HOY',
+    });
+    if (cards.length > 0) {
+      setImageUrls(cards);
+      setImageSource('branded_local');
+      setFeedback('Tarjetas de marca actualizadas con tu logo y colores.');
+    }
+  };
 
   const handleLoad = async () => {
     setLoading(true);
@@ -109,18 +187,35 @@ export const TrendsView: React.FC<TrendsViewProps> = ({
     setActiveTrend(trendTitle);
     setAngleLoading(true);
     setFeedback(null);
-    const res = await bridge.trends.angle(snapshot.aiConfig, trendTitle, businessContext);
-    setAngleLoading(false);
+    const brandCtx = buildBrandPromptContext(brandKit);
+    const combinedContext = [businessContext.trim(), brandCtx].filter(Boolean).join('\n\n');
+    const res = await bridge.trends.angle(snapshot.aiConfig, trendTitle, combinedContext);
     if (res.ok) {
+      const headline = res.headline?.trim() || trendTitle;
+      const subline = res.subline?.trim() || '¿Cómo impacta esto en tu sector? Te leemos.';
       setFbPost(res.fbPost);
       setThreadsPost(res.threadsPost);
+      setLastHeadline(headline);
+      setLastSubline(subline);
       setImagePrompts(res.imagePrompts ?? []);
-      setImageUrls(res.imageUrls ?? []);
-      setImageSource(res.imageSource ?? null);
+      if (res.imageSource === 'openai' && res.imageUrls.length > 0) {
+        setImageUrls(res.imageUrls);
+        setImageSource('openai');
+      } else {
+        const cards = await renderBrandedTrendCards({
+          kit: brandKit,
+          headline,
+          subline,
+          badge: 'TENDENCIA HOY',
+        });
+        setImageUrls(cards);
+        setImageSource('branded_local');
+      }
       setSelectedImageIdx(0);
     } else {
       setFeedback(res.error ?? 'No se pudo generar el ángulo.');
     }
+    setAngleLoading(false);
   };
 
   return (
@@ -137,6 +232,224 @@ export const TrendsView: React.FC<TrendsViewProps> = ({
           {feedback}
         </div>
       )}
+
+      {/* Identidad de marca (Brand Kit) */}
+      <div className="bg-[#121A1F] border border-[#1E2A31] rounded-xl overflow-hidden">
+        <button
+          type="button"
+          onClick={() => setBrandOpen((v) => !v)}
+          className="w-full px-4 py-3 flex items-center justify-between gap-3 hover:bg-[#162026] transition-colors"
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <Palette className="w-4 h-4 text-emerald-400 shrink-0" />
+            <div className="text-left min-w-0">
+              <div className="text-xs font-semibold text-white truncate">
+                Identidad de marca (logo, colores y archivo .md)
+              </div>
+              <div className="text-[11px] text-slate-400 truncate">
+                {brandKit.brandName || brandKit.logoDataUrl || brandKit.brandMd
+                  ? `${brandKit.brandName || 'Sin nombre'}${brandKit.brandMdFileName ? ` · ${brandKit.brandMdFileName}` : ''}`
+                  : 'Configúrala para que los textos y las 2 imágenes salgan con tu estilo'}
+              </div>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            {brandKit.logoDataUrl && (
+              <img
+                src={brandKit.logoDataUrl}
+                alt="Logo"
+                className="w-6 h-6 rounded object-cover border border-[#1E2A31]"
+              />
+            )}
+            <span
+              className="w-3.5 h-3.5 rounded-full border border-white/20"
+              style={{ backgroundColor: brandKit.primaryColor }}
+              title="Color principal"
+            />
+            <span
+              className="w-3.5 h-3.5 rounded-full border border-white/20"
+              style={{ backgroundColor: brandKit.secondaryColor }}
+              title="Color de fondo"
+            />
+            <span
+              className="w-3.5 h-3.5 rounded-full border border-white/20"
+              style={{ backgroundColor: brandKit.accentColor }}
+              title="Color de texto"
+            />
+            {brandOpen ? (
+              <ChevronUp className="w-4 h-4 text-slate-400" />
+            ) : (
+              <ChevronDown className="w-4 h-4 text-slate-400" />
+            )}
+          </div>
+        </button>
+
+        {brandOpen && (
+          <div className="px-4 pb-4 pt-2 border-t border-[#1E2A31] space-y-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <label className="text-[11px] text-slate-400">Nombre de tu marca</label>
+                <input
+                  type="text"
+                  value={brandKit.brandName}
+                  onChange={(e) => updateBrandKit({ brandName: e.target.value })}
+                  placeholder="Ej. Clínica Sonrisa, Mi Agencia…"
+                  className="w-full bg-[#0B1114] border border-[#1E2A31] rounded-lg px-3 py-2 text-xs text-slate-100"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="text-[11px] text-slate-400">Usuario o web (@handle)</label>
+                <input
+                  type="text"
+                  value={brandKit.handle}
+                  onChange={(e) => updateBrandKit({ handle: e.target.value })}
+                  placeholder="Ej. @mimarca o mimarca.com"
+                  className="w-full bg-[#0B1114] border border-[#1E2A31] rounded-lg px-3 py-2 text-xs text-slate-100"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              <label className="flex items-center justify-between gap-2 bg-[#0B1114] border border-[#1E2A31] rounded-lg px-3 py-2 text-xs text-slate-200">
+                <span>Color principal</span>
+                <div className="flex items-center gap-2">
+                  <span className="text-[11px] font-mono text-slate-400">
+                    {brandKit.primaryColor}
+                  </span>
+                  <input
+                    type="color"
+                    value={brandKit.primaryColor}
+                    onChange={(e) => updateBrandKit({ primaryColor: e.target.value })}
+                    className="w-6 h-6 rounded cursor-pointer bg-transparent border-0"
+                  />
+                </div>
+              </label>
+              <label className="flex items-center justify-between gap-2 bg-[#0B1114] border border-[#1E2A31] rounded-lg px-3 py-2 text-xs text-slate-200">
+                <span>Fondo / secundario</span>
+                <div className="flex items-center gap-2">
+                  <span className="text-[11px] font-mono text-slate-400">
+                    {brandKit.secondaryColor}
+                  </span>
+                  <input
+                    type="color"
+                    value={brandKit.secondaryColor}
+                    onChange={(e) => updateBrandKit({ secondaryColor: e.target.value })}
+                    className="w-6 h-6 rounded cursor-pointer bg-transparent border-0"
+                  />
+                </div>
+              </label>
+              <label className="flex items-center justify-between gap-2 bg-[#0B1114] border border-[#1E2A31] rounded-lg px-3 py-2 text-xs text-slate-200">
+                <span>Texto / acento</span>
+                <div className="flex items-center gap-2">
+                  <span className="text-[11px] font-mono text-slate-400">
+                    {brandKit.accentColor}
+                  </span>
+                  <input
+                    type="color"
+                    value={brandKit.accentColor}
+                    onChange={(e) => updateBrandKit({ accentColor: e.target.value })}
+                    className="w-6 h-6 rounded cursor-pointer bg-transparent border-0"
+                  />
+                </div>
+              </label>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {/* Subir logo */}
+              <div className="bg-[#0B1114] border border-[#1E2A31] rounded-lg p-3 space-y-2">
+                <div className="text-xs font-medium text-white">Logo de marca</div>
+                <input
+                  ref={logoInputRef}
+                  type="file"
+                  accept="image/*"
+                  onChange={handleLogoUpload}
+                  className="hidden"
+                />
+                <div className="flex items-center gap-3">
+                  {brandKit.logoDataUrl ? (
+                    <img
+                      src={brandKit.logoDataUrl}
+                      alt="Vista previa de logo"
+                      className="w-12 h-12 rounded-lg object-contain bg-[#121A1F] border border-[#1E2A31] p-1"
+                    />
+                  ) : (
+                    <div className="w-12 h-12 rounded-lg bg-[#121A1F] border border-dashed border-[#2C3B44] flex items-center justify-center">
+                      <ImageIcon className="w-4 h-4 text-slate-500" />
+                    </div>
+                  )}
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => logoInputRef.current?.click()}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-xs font-medium"
+                    >
+                      <Upload className="w-3 h-3" />
+                      {brandKit.logoDataUrl ? 'Cambiar logo' : 'Subir logo'}
+                    </button>
+                    {brandKit.logoDataUrl && (
+                      <button
+                        type="button"
+                        onClick={() => updateBrandKit({ logoDataUrl: '' })}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#121A1F] border border-[#1E2A31] text-slate-300 text-xs"
+                      >
+                        <X className="w-3 h-3" />
+                        Quitar
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {/* Subir .md */}
+              <div className="bg-[#0B1114] border border-[#1E2A31] rounded-lg p-3 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="text-xs font-medium text-white">Archivo de identidad (.md / .txt)</div>
+                  <button
+                    type="button"
+                    onClick={() => mdInputRef.current?.click()}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-[11px] font-medium"
+                  >
+                    <FileText className="w-3 h-3" />
+                    Subir .md
+                  </button>
+                </div>
+                <input
+                  ref={mdInputRef}
+                  type="file"
+                  accept=".md,.txt,text/markdown,text/plain"
+                  onChange={handleMdUpload}
+                  className="hidden"
+                />
+                {brandKit.brandMdFileName && (
+                  <div className="text-[11px] text-emerald-400">
+                    Archivo cargado: {brandKit.brandMdFileName}
+                  </div>
+                )}
+                <textarea
+                  value={brandKit.brandMd}
+                  onChange={(e) => updateBrandKit({ brandMd: e.target.value })}
+                  rows={3}
+                  placeholder="O escribe aquí tu tono de voz, público objetivo, palabras prohibidas, propuesta de valor…"
+                  className="w-full bg-[#121A1F] border border-[#1E2A31] rounded-lg px-2.5 py-1.5 text-[11px] text-slate-200 resize-y"
+                />
+              </div>
+            </div>
+
+            {lastHeadline && (
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => void handleRegenerateCards()}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-semibold"
+                >
+                  <RefreshCw className="w-3 h-3" />
+                  Actualizar las 2 tarjetas con estos cambios
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
 
       <div className="bg-[#121A1F] border border-[#1E2A31] rounded-xl p-4 space-y-3">
         <div className="grid grid-cols-1 md:grid-cols-6 gap-3">
@@ -233,13 +546,18 @@ export const TrendsView: React.FC<TrendsViewProps> = ({
                   <p className="text-xs text-slate-200 whitespace-pre-wrap">{threadsPost}</p>
                   <button
                     type="button"
-                    onClick={() =>
-                      onUseInThreads(threadsPost, imageUrls[selectedImageIdx] || undefined)
-                    }
+                    onClick={() => {
+                      const chosenImg = imageUrls[selectedImageIdx];
+                      const isRemoteUrl = chosenImg && /^https?:\/\//i.test(chosenImg);
+                      onUseInThreads(threadsPost, isRemoteUrl ? chosenImg : undefined);
+                    }}
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-semibold"
                   >
                     <AtSign className="w-3 h-3" />
-                    Usar en Threads{imageUrls[selectedImageIdx] ? ' + imagen' : ''}
+                    Usar en Threads
+                    {imageUrls[selectedImageIdx] && /^https?:\/\//i.test(imageUrls[selectedImageIdx])
+                      ? ' + imagen'
+                      : ''}
                   </button>
                 </div>
               </div>
@@ -249,21 +567,22 @@ export const TrendsView: React.FC<TrendsViewProps> = ({
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-white">
                       <ImageIcon className="w-3.5 h-3.5 text-emerald-400" />
-                      2 opciones de imagen generadas (haz clic para elegir)
+                      2 opciones de imagen con tu identidad de marca (haz clic para elegir)
                     </div>
                     <span className="text-[10px] px-2 py-0.5 rounded bg-[#0B1114] border border-[#1E2A31] text-slate-300">
                       {imageSource === 'openai'
                         ? 'Generadas con OpenAI (DALL·E 3)'
-                        : 'Vista previa con Pollinations.ai'}
+                        : 'Tarjetas locales PNG (tu logo y colores)'}
                     </span>
                   </div>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     {imageUrls.map((url, idx) => {
                       const isSelected = selectedImageIdx === idx;
                       const promptText = imagePrompts[idx] ?? '';
+                      const isDataUrl = url.startsWith('data:image/');
                       return (
                         <div
-                          key={`${url}-${idx}`}
+                          key={`${idx}-${url.slice(0, 40)}`}
                           onClick={() => setSelectedImageIdx(idx)}
                           className={`cursor-pointer bg-[#0B1114] rounded-lg p-3 space-y-2.5 border transition-colors ${
                             isSelected
@@ -290,7 +609,9 @@ export const TrendsView: React.FC<TrendsViewProps> = ({
                             </div>
                           </div>
                           {promptText && (
-                            <p className="text-[11px] text-slate-400 line-clamp-2">{promptText}</p>
+                            <p className="text-[11px] text-slate-400 line-clamp-2">
+                              Prompt IA: {promptText}
+                            </p>
                           )}
                           <div className="flex flex-wrap gap-2">
                             <button
@@ -305,24 +626,39 @@ export const TrendsView: React.FC<TrendsViewProps> = ({
                               <Copy className="w-3 h-3" />
                               Copiar prompt
                             </button>
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                void bridge.shell.openExternal(url);
-                              }}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-[#121A1F] border border-[#1E2A31] text-[11px] text-slate-200 hover:text-white"
-                            >
-                              <ExternalLink className="w-3 h-3" />
-                              Abrir / Descargar
-                            </button>
+                            {isDataUrl ? (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleDownloadDataUrl(url, idx);
+                                  setFeedback(`Descargando tarjeta PNG (opción ${idx + 1}).`);
+                                }}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-emerald-500/15 border border-emerald-500/40 text-[11px] text-emerald-300 font-medium"
+                              >
+                                <Download className="w-3 h-3" />
+                                Descargar PNG
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  void bridge.shell.openExternal(url);
+                                }}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-[#121A1F] border border-[#1E2A31] text-[11px] text-slate-200 hover:text-white"
+                              >
+                                <ExternalLink className="w-3 h-3" />
+                                Abrir / Descargar
+                              </button>
+                            )}
                           </div>
                         </div>
                       );
                     })}
                   </div>
                   <p className="text-[11px] text-slate-400">
-                    Al pulsar <span className="text-slate-200">Usar en Threads + imagen</span>, el texto y la URL de la imagen seleccionada se cargan solos. Para Facebook, usa <span className="text-slate-200">Abrir / Descargar</span> para guardar la imagen en tu PC y adjuntarla en Publicar (la URL también se copia al portapapeles).
+                    Las tarjetas locales se generan en tu computador usando tu <span className="text-slate-200">logo, colores y titular real</span> (sin límites ni imágenes sin relación). Si prefieres una foto artística en ChatGPT, Canva o Midjourney, pulsa <span className="text-slate-200">Copiar prompt</span>.
                   </p>
                 </div>
               )}

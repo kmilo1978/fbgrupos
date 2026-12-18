@@ -174,9 +174,11 @@ export interface TrendAngleResult {
   ok: boolean;
   fbPost: string;
   threadsPost: string;
+  headline?: string;
+  subline?: string;
   imagePrompts: string[];
   imageUrls: string[];
-  imageSource?: 'openai' | 'pollinations';
+  imageSource?: 'openai' | 'branded_local' | 'pollinations';
   error?: string;
 }
 
@@ -197,10 +199,10 @@ export async function generateTrendImages(
   config: AiConfig,
   prompts: string[],
   fetchImpl: typeof fetch = fetch,
-): Promise<{ urls: string[]; source: 'openai' | 'pollinations' }> {
+): Promise<{ urls: string[]; source: 'openai' | 'branded_local' }> {
   const cleanPrompts = prompts.map((p) => p.trim()).filter(Boolean).slice(0, 2);
   if (cleanPrompts.length === 0) {
-    return { urls: [], source: 'pollinations' };
+    return { urls: [], source: 'branded_local' };
   }
 
   const isOpenAi = config.endpoint.toLowerCase().includes('api.openai.com');
@@ -235,10 +237,9 @@ export async function generateTrendImages(
     }
   }
 
-  const baseSeed = Math.floor(Date.now() % 100000);
   return {
-    urls: cleanPrompts.map((p, idx) => buildPollinationsImageUrl(p, baseSeed + idx * 137)),
-    source: 'pollinations',
+    urls: [],
+    source: 'branded_local',
   };
 }
 
@@ -267,17 +268,17 @@ export async function generateTrendAngleWithAi(
       },
       body: JSON.stringify({
         model: config.model || 'gpt-4o-mini',
-        temperature: 0.75,
-        max_tokens: 1100,
+        temperature: 0.7,
+        max_tokens: 1200,
         messages: [
           {
             role: 'system',
             content:
-              'Eres un estratega de contenido experto en Trendjacking y dirección de arte para redes sociales. Conecta una tendencia del día con el negocio del usuario de forma natural y útil (sin forzar ni sonar a spam). Responde SOLO en JSON válido con las claves: "fbPost" (post en español con Spintax {opción1|opción2} para grupos/fanpages), "threadsPost" (post conversacional corto en español de máximo 420 caracteres para Meta Threads) y "imagePrompts" (arreglo de EXACTAMENTE 2 prompts visuales distintos en inglés para generar imágenes cuadradas 1:1 llamativas sin texto ilegible: el primero estilo fotografía editorial limpia y el segundo estilo gráfico moderno/vibrante).',
+              'Eres un estratega de contenido experto en Trendjacking y dirección de arte para redes sociales. Conecta una tendencia del día con el negocio y la identidad de marca del usuario de forma natural y útil (respetando su tono, paleta de colores y reglas si se incluyen). Responde SOLO en JSON válido con las claves: "fbPost" (post en español con Spintax {opción1|opción2} para grupos/fanpages), "threadsPost" (post conversacional corto en español de máximo 420 caracteres para Meta Threads), "headline" (titular corto y directo en español, máximo 10 palabras, para una tarjeta visual), "subline" (gancho o pregunta corta en español, máximo 18 palabras, para la tarjeta visual) y "imagePrompts" (arreglo de EXACTAMENTE 2 prompts visuales distintos en inglés directamente relacionados con el TEMA REAL de la tendencia y usando la paleta de colores de marca, sin texto ilegible).',
           },
           {
             role: 'user',
-            content: `Tendencia: ${trendTitle}\nNegocio/nicho: ${businessContext || 'Emprendimiento / marketing digital'}`,
+            content: `Tendencia: ${trendTitle}\nContexto / Identidad de marca:\n${businessContext || 'Emprendimiento / marketing digital'}`,
           },
         ],
       }),
@@ -300,12 +301,14 @@ export async function generateTrendAngleWithAi(
     const parsed = JSON.parse(match ? match[0] : raw) as {
       fbPost?: string;
       threadsPost?: string;
+      headline?: string;
+      subline?: string;
       imagePrompts?: string[];
     };
 
     const fallbackPrompts = [
-      `Clean editorial photography representing ${trendTitle} connected to ${businessContext || 'modern business'}, minimalist lighting, high contrast, square composition, no text`,
-      `Modern vibrant social media illustration inspired by ${trendTitle} for ${businessContext || 'digital marketing'}, sleek dark emerald and slate color palette, bold visual focal point, no text`,
+      `Clean editorial photography directly depicting ${trendTitle}, minimalist studio lighting, high contrast, square composition, no text`,
+      `Modern sleek social media illustration directly related to ${trendTitle}, bold visual focal point, clean composition, no text`,
     ];
     const rawPrompts = Array.isArray(parsed.imagePrompts)
       ? parsed.imagePrompts.filter((p): p is string => typeof p === 'string' && p.trim().length > 0)
@@ -321,6 +324,8 @@ export async function generateTrendAngleWithAi(
       ok: true,
       fbPost: parsed.fbPost ?? '',
       threadsPost: parsed.threadsPost ?? '',
+      headline: parsed.headline?.trim() || trendTitle,
+      subline: parsed.subline?.trim() || '¿Cómo impacta esto en tu día a día? Déjanos tu opinión.',
       imagePrompts,
       imageUrls,
       imageSource,

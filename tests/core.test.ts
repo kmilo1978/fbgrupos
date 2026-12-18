@@ -47,6 +47,10 @@ import {
   splitIntoThreadParts,
 } from '../src/core/threads';
 import {
+  buildBrandPromptContext,
+  DEFAULT_BRAND_KIT,
+} from '../src/core/brandKit';
+import {
   buildPollinationsImageUrl,
   deriveImagesUrl,
   fetchGoogleTrends,
@@ -672,11 +676,22 @@ describe('AI Client & Meta Graph helpers (F-09, F-12, F-13)', () => {
     expect(res.items).toHaveLength(2);
   });
 
-  it('generates AI trend copy plus 2 image options (OpenAI or Pollinations fallback)', async () => {
+  it('generates AI trend copy with brand identity context and falls back to branded local cards (no Pollinations rate limit)', async () => {
     expect(deriveImagesUrl('https://api.openai.com/v1/chat/completions')).toBe(
       'https://api.openai.com/v1/images/generations',
     );
     expect(buildPollinationsImageUrl('coffee studio', 7)).toContain('image.pollinations.ai/prompt/');
+
+    const brandCtx = buildBrandPromptContext({
+      ...DEFAULT_BRAND_KIT,
+      brandName: 'Mi Marca',
+      handle: '@mimarca',
+      primaryColor: '#FF5500',
+      brandMd: 'Tono cercano y directo.',
+    });
+    expect(brandCtx).toContain('Mi Marca');
+    expect(brandCtx).toContain('#FF5500');
+    expect(brandCtx).toContain('Tono cercano y directo.');
 
     const mockFetch = vi.fn(async () =>
       new Response(
@@ -687,6 +702,8 @@ describe('AI Client & Meta Graph helpers (F-09, F-12, F-13)', () => {
                 content: JSON.stringify({
                   fbPost: '{Hola|Buenas} tendencia',
                   threadsPost: 'Tendencia corta',
+                  headline: 'Multa histórica contra llamadas spam',
+                  subline: 'Aprende cómo bloquearlas hoy mismo.',
                   imagePrompts: ['Editorial photo 1', 'Modern graphic 2'],
                 }),
               },
@@ -704,14 +721,14 @@ describe('AI Client & Meta Graph helpers (F-09, F-12, F-13)', () => {
         apiKey: 'gsk-test',
         model: 'openai/gpt-oss-20b',
       },
-      'Café especial',
-      'Cafetería',
+      'Llamadas spam',
+      brandCtx,
       mockFetch,
     );
     expect(res.ok).toBe(true);
-    expect(res.fbPost).toContain('tendencia');
+    expect(res.headline).toBe('Multa histórica contra llamadas spam');
     expect(res.imagePrompts).toHaveLength(2);
-    expect(res.imageUrls).toHaveLength(2);
-    expect(res.imageSource).toBe('pollinations');
+    expect(res.imageSource).toBe('branded_local');
+    expect(res.imageUrls).toHaveLength(0);
   });
 });
