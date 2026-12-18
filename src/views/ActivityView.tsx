@@ -1,7 +1,8 @@
 import React, { useMemo, useState } from 'react';
-import { Trash2, Activity } from 'lucide-react';
+import { Trash2, Activity, BarChart3 } from 'lucide-react';
 import type { AppSnapshot } from '../services/bridge';
 import { bridge } from '../services/bridge';
+import { analyzePerformanceMetrics } from '../core/agents';
 
 interface ActivityViewProps {
   snapshot: AppSnapshot;
@@ -11,6 +12,12 @@ interface ActivityViewProps {
 export const ActivityView: React.FC<ActivityViewProps> = ({ snapshot, onRefresh }) => {
   const [subTab, setSubTab] = useState<'history' | 'logs'>('history');
   const [statusFilter, setStatusFilter] = useState<'all' | 'success' | 'pending_approval' | 'error'>('all');
+  const [showAnalyst, setShowAnalyst] = useState(false);
+
+  const report = useMemo(
+    () => analyzePerformanceMetrics(snapshot.activityLogs, snapshot.destinations),
+    [snapshot.activityLogs, snapshot.destinations],
+  );
 
   const items = useMemo(() => {
     const base =
@@ -31,6 +38,18 @@ export const ActivityView: React.FC<ActivityViewProps> = ({ snapshot, onRefresh 
           </p>
         </div>
         <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setShowAnalyst((s) => !s)}
+            className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-medium ${
+              showAnalyst
+                ? 'bg-emerald-500/15 border-emerald-500 text-emerald-400'
+                : 'bg-[#121A1F] border-[#1E2A31] text-slate-200'
+            }`}
+          >
+            <BarChart3 className="w-3.5 h-3.5" />
+            Analista IA
+          </button>
           <div className="inline-flex rounded-lg bg-[#121A1F] border border-[#1E2A31] p-1">
             <button
               type="button"
@@ -87,6 +106,33 @@ export const ActivityView: React.FC<ActivityViewProps> = ({ snapshot, onRefresh 
           </button>
         ))}
       </div>
+
+      {showAnalyst && (
+        <div className="bg-[#121A1F] border border-emerald-500/30 rounded-xl p-5 space-y-4">
+          <div className="text-sm font-semibold text-white">
+            Agente Analista de Horarios y Nichos ({report.totalLogs} publicaciones analizadas)
+          </div>
+          <div className="space-y-1.5">
+            {report.recommendations.map((rec) => (
+              <div key={rec} className="text-xs text-emerald-300 bg-[#0B1114] border border-[#1E2A31] rounded-lg px-3 py-2">
+                {rec}
+              </div>
+            ))}
+          </div>
+          {report.nicheStats.length > 0 && (
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              {report.nicheStats.map((ns) => (
+                <div key={ns.niche} className="bg-[#0B1114] border border-[#1E2A31] rounded-lg p-3 text-xs space-y-1">
+                  <div className="font-semibold text-white">{ns.niche}</div>
+                  <div className="text-slate-400">
+                    {ns.successRate}% éxito · {ns.pendingAdmin} pend. · {ns.error} error
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       {items.length === 0 ? (
         <div className="bg-[#121A1F] border border-[#1E2A31] rounded-xl p-10 text-center space-y-2">

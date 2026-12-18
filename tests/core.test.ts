@@ -27,6 +27,11 @@ import {
   computeJitterDelayMs,
   shuffleArray,
 } from '../src/core/relatedGroups';
+import {
+  analyzePerformanceMetrics,
+  auditPostAntiSpam,
+  findFollowUpCandidates,
+} from '../src/core/agents';
 import { SqliteStore } from '../electron/db';
 import { createScheduledJobRecord, JobEngine } from '../electron/jobEngine';
 
@@ -373,5 +378,74 @@ describe('AI Client & Meta Graph helpers (F-09, F-12, F-13)', () => {
     expect(jittered).toBe(60_000);
     const lowJitter = computeJitterDelayMs(60, true, () => 0);
     expect(lowJitter).toBe(42_000);
+  });
+
+  it('audits anti-spam risk, analyzes niche/hour performance, and finds follow-up candidates', () => {
+    const spammy = auditPostAntiSpam('GANA DINERO FACIL HOY MISMO!!!', 'https://a.com', 10);
+    expect(spammy.risk).not.toBe('Bajo');
+    expect(spammy.warnings.length).toBeGreaterThan(0);
+
+    const clean = auditPostAntiSpam('{Hola|Buenas} comparto información útil.', '', 2);
+    expect(clean.risk).toBe('Bajo');
+
+    const report = analyzePerformanceMetrics(
+      [
+        {
+          id: '1',
+          kind: 'publish',
+          status: 'pending_approval',
+          destinationName: 'Grupo 1',
+          message: 'Pend',
+          createdAt: new Date(2026, 11, 18, 14, 0, 0).getTime(),
+        },
+        {
+          id: '2',
+          kind: 'publish',
+          status: 'pending_approval',
+          destinationName: 'Grupo 1',
+          message: 'Pend 2',
+          createdAt: new Date(2026, 11, 18, 14, 30, 0).getTime(),
+        },
+      ],
+      [
+        {
+          id: 'd1',
+          accountId: 'default',
+          kind: 'group',
+          name: 'Grupo 1',
+          url: 'https://fb.com/g1',
+          niche: 'Ventas',
+          selected: true,
+          createdAt: 1,
+        },
+      ],
+    );
+    expect(report.nicheStats[0].niche).toBe('Ventas');
+    expect(report.recommendations.some((r) => r.includes('Ventas'))).toBe(true);
+
+    const now = Date.now();
+    const candidates = findFollowUpCandidates(
+      [
+        {
+          id: 'o1',
+          targetKind: 'post',
+          searchQuery: '',
+          postUrl: '',
+          postText: 'Old',
+          commentsText: '',
+          commentCount: 5,
+          intent: 'alta',
+          intentReason: '',
+          suggestedReply: 'Hola',
+          includeLink: false,
+          utmUrl: '',
+          status: 'approved',
+          createdAt: now - 30 * 3_600_000,
+        },
+      ],
+      24,
+      now,
+    );
+    expect(candidates).toHaveLength(1);
   });
 });

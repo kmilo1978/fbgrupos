@@ -16,11 +16,14 @@ import {
   ArrowUp,
   ArrowDown,
   Clock,
+  ShieldAlert,
+  ShieldCheck,
 } from 'lucide-react';
 import type { AppSnapshot } from '../services/bridge';
 import { bridge } from '../services/bridge';
 import type { Campaign, DestinationKind, JobState, MediaItem, NavTabId } from '../core/types';
 import { countSpintaxCombinations, resolveSpintax } from '../core/spintax';
+import { auditPostAntiSpam } from '../core/agents';
 import { Switch } from '../components/Switch';
 
 interface ComposeViewProps {
@@ -75,6 +78,10 @@ export const ComposeView: React.FC<ComposeViewProps> = ({
 
   const previewText = useMemo(() => resolveSpintax(text, () => 0.1), [text]);
   const spintaxCount = useMemo(() => countSpintaxCombinations(text), [text]);
+  const antiSpam = useMemo(
+    () => auditPostAntiSpam(text, link, selectedDestIds.length),
+    [text, link, selectedDestIds.length],
+  );
 
   const toggleDest = (id: string) => {
     setSelectedDestIds((prev) =>
@@ -340,6 +347,36 @@ export const ComposeView: React.FC<ComposeViewProps> = ({
               placeholder="Comentario automático (opcional)"
               className="w-full bg-[#0B1114] border border-[#1E2A31] rounded-lg px-3 py-2 text-sm text-slate-100 focus:outline-none focus:border-emerald-500"
             />
+            {text.trim() && (
+              <div className="bg-[#0B1114] border border-[#1E2A31] rounded-lg p-3 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="inline-flex items-center gap-1.5 font-semibold text-white">
+                    {antiSpam.risk === 'Bajo' ? (
+                      <ShieldCheck className="w-4 h-4 text-emerald-400" />
+                    ) : (
+                      <ShieldAlert className="w-4 h-4 text-amber-300" />
+                    )}
+                    Guardián Anti-Spam: {antiSpam.score}/100 ({antiSpam.risk})
+                  </span>
+                  {antiSpam.cleanedText !== text && (
+                    <button
+                      type="button"
+                      onClick={() => setText(antiSpam.cleanedText)}
+                      className="text-emerald-400 hover:underline"
+                    >
+                      Limpiar formato básico
+                    </button>
+                  )}
+                </div>
+                {antiSpam.warnings.length > 0 && (
+                  <ul className="list-disc list-inside text-[11px] text-amber-300 space-y-0.5">
+                    {antiSpam.warnings.map((w) => (
+                      <li key={w}>{w}</li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
           </div>
 
           <div className="bg-[#121A1F] border border-[#1E2A31] rounded-xl p-4 space-y-3">

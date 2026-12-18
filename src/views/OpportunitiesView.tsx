@@ -9,10 +9,12 @@ import {
   Copy,
   Globe,
   Link2,
+  Clock,
 } from 'lucide-react';
 import type { AppSnapshot } from '../services/bridge';
 import { bridge } from '../services/bridge';
 import { buildRandomSearchUrl, buildUtmUrl } from '../core/opportunities';
+import { findFollowUpCandidates, generateFollowUpMessage } from '../core/agents';
 import type { OpportunityItem, OpportunityStatus, OpportunityTargetKind } from '../core/types';
 import { Switch } from '../components/Switch';
 
@@ -41,6 +43,13 @@ export const OpportunitiesView: React.FC<OpportunitiesViewProps> = ({
   const [feedback, setFeedback] = useState<string | null>(null);
   const [statusTab, setStatusTab] = useState<OpportunityStatus | 'all'>('pending');
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [followUpMinHours, setFollowUpMinHours] = useState(0);
+  const [followUpDrafts, setFollowUpDrafts] = useState<Record<string, string>>({});
+
+  const followUpCandidates = useMemo(
+    () => findFollowUpCandidates(snapshot.opportunities ?? [], followUpMinHours),
+    [snapshot.opportunities, followUpMinHours],
+  );
 
   const keywords = snapshot.opportunityKeywords ?? [];
 
@@ -485,6 +494,75 @@ export const OpportunitiesView: React.FC<OpportunitiesViewProps> = ({
                     </button>
                   )}
                 </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div className="bg-[#121A1F] border border-[#1E2A31] rounded-xl p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <div className="flex items-center gap-2 text-sm font-semibold text-white">
+              <Clock className="w-4 h-4 text-emerald-400" />
+              Agente de Seguimiento (Follow-up)
+            </div>
+            <p className="text-xs text-slate-400">
+              Retoma oportunidades aprobadas con un mensaje corto y amable.
+            </p>
+          </div>
+          <select
+            value={followUpMinHours}
+            onChange={(e) => setFollowUpMinHours(Number(e.target.value))}
+            className="bg-[#0B1114] border border-[#1E2A31] rounded-lg px-2.5 py-1.5 text-xs text-slate-200"
+          >
+            <option value={0}>Todas las aprobadas</option>
+            <option value={24}>Aprobadas hace +24h</option>
+            <option value={48}>Aprobadas hace +48h</option>
+          </select>
+        </div>
+
+        {followUpCandidates.length === 0 ? (
+          <p className="text-xs text-slate-500">
+            No hay oportunidades aprobadas que cumplan el criterio actual.
+          </p>
+        ) : (
+          <div className="space-y-2.5">
+            {followUpCandidates.map((item) => (
+              <div
+                key={`fu_${item.id}`}
+                className="bg-[#0B1114] border border-[#1E2A31] rounded-lg p-3 space-y-2 text-xs"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-slate-300 truncate">{item.postText}</span>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const msg = await generateFollowUpMessage(snapshot.aiConfig, item);
+                      setFollowUpDrafts((prev) => ({ ...prev, [item.id]: msg }));
+                    }}
+                    className="px-2.5 py-1 rounded bg-[#121A1F] border border-emerald-500/40 text-emerald-400 shrink-0"
+                  >
+                    Generar seguimiento
+                  </button>
+                </div>
+                {followUpDrafts[item.id] && (
+                  <div className="flex items-center justify-between gap-2 bg-[#121A1F] border border-[#1E2A31] rounded p-2">
+                    <span className="text-slate-200">{followUpDrafts[item.id]}</span>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await bridge.clipboard.write(followUpDrafts[item.id]);
+                        setCopiedId(`fu_${item.id}`);
+                        setTimeout(() => setCopiedId(null), 1500);
+                      }}
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded bg-emerald-500 text-slate-950 font-semibold shrink-0"
+                    >
+                      <Copy className="w-3 h-3" />
+                      {copiedId === `fu_${item.id}` ? 'Copiado' : 'Copiar'}
+                    </button>
+                  </div>
+                )}
               </div>
             ))}
           </div>
