@@ -1,6 +1,7 @@
 import type {
   Account,
   ActivityLog,
+  AdLibraryFavorite,
   AiConfig,
   AppSettings,
   Campaign,
@@ -31,6 +32,7 @@ export interface AppSnapshot {
   joinTemplates: JoinTemplate[];
   opportunities: OpportunityItem[];
   opportunityKeywords: string[];
+  adLibraryFavorites: AdLibraryFavorite[];
   activeAccountId: string;
 }
 
@@ -54,6 +56,7 @@ interface ElectronApi {
     saveOpportunity: (item: OpportunityItem) => Promise<{ ok: boolean }>;
     deleteOpportunity: (id: string) => Promise<{ ok: boolean }>;
     saveOpportunityKeywords: (keywords: string[]) => Promise<{ ok: boolean }>;
+    saveAdLibraryFavorites: (favorites: AdLibraryFavorite[]) => Promise<{ ok: boolean }>;
     clearLogs: () => Promise<{ ok: boolean }>;
     appendLog: (log: ActivityLog) => Promise<{ ok: boolean }>;
   };
@@ -164,6 +167,7 @@ const INITIAL_SNAPSHOT: AppSnapshot = {
   joinTemplates: [],
   opportunities: [],
   opportunityKeywords: [],
+  adLibraryFavorites: [],
   activeAccountId: 'default',
 };
 
@@ -306,6 +310,12 @@ export const bridge: ElectronApi = window.fbgruposApi ?? {
     saveOpportunityKeywords: async (keywords) => {
       const s = readLocal();
       s.opportunityKeywords = keywords;
+      writeLocal(s);
+      return { ok: true };
+    },
+    saveAdLibraryFavorites: async (favorites) => {
+      const s = readLocal();
+      s.adLibraryFavorites = favorites;
       writeLocal(s);
       return { ok: true };
     },

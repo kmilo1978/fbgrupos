@@ -163,6 +163,7 @@ export function App() {
             {activeTab === 'ad_library' && (
               <AdLibraryView
                 snapshot={snapshot}
+                onRefresh={refresh}
                 onUseInCompose={(text) => {
                   const now = Date.now();
                   setEditingCampaign({

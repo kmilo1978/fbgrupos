@@ -141,6 +141,11 @@ function registerIpc(): void {
     broadcast('data:changed');
     return { ok: true };
   });
+  ipcMain.handle('adLibraryFavorites:save', (_e, favorites: unknown) => {
+    store.setSetting('adLibraryFavorites', favorites);
+    broadcast('data:changed');
+    return { ok: true };
+  });
   ipcMain.handle('logs:clear', () => {
     store.clearActivityLogs();
     broadcast('data:changed');

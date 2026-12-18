@@ -6,6 +6,8 @@ import {
   Copy,
   Sparkles,
   Send,
+  Star,
+  Trash2,
 } from 'lucide-react';
 import type { AppSnapshot } from '../services/bridge';
 import { bridge } from '../services/bridge';
@@ -17,6 +19,7 @@ import {
 
 interface AdLibraryViewProps {
   snapshot: AppSnapshot;
+  onRefresh: () => Promise<void>;
   onUseInCompose: (text: string) => void;
 }
 
@@ -41,6 +44,7 @@ const PLATFORMS: { id: AdLibrarySearchParams['platforms'][number]; label: string
 
 export const AdLibraryView: React.FC<AdLibraryViewProps> = ({
   snapshot,
+  onRefresh,
   onUseInCompose,
 }) => {
   const [params, setParams] = useState<AdLibrarySearchParams>({
@@ -340,8 +344,84 @@ export const AdLibraryView: React.FC<AdLibraryViewProps> = ({
             <Copy className="w-3.5 h-3.5" />
             {copiedUrl ? 'Enlace copiado' : 'Copiar enlace'}
           </button>
+          <button
+            type="button"
+            onClick={async () => {
+              const defaultLabel = params.query.trim() || params.pageId?.trim() || `Búsqueda ${params.country}`;
+              const label = window.prompt('Nombre para guardar en favoritos:', defaultLabel);
+              if (!label?.trim()) return;
+              const next = [
+                {
+                  id: crypto.randomUUID(),
+                  label: label.trim(),
+                  url: builtUrl,
+                  query: params.query.trim(),
+                  country: params.country,
+                  createdAt: Date.now(),
+                },
+                ...(snapshot.adLibraryFavorites ?? []),
+              ];
+              await bridge.data.saveAdLibraryFavorites(next);
+              await onRefresh();
+            }}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#0B1114] border border-amber-500/40 text-xs text-amber-300"
+          >
+            <Star className="w-3.5 h-3.5" />
+            Guardar en favoritos
+          </button>
         </div>
       </div>
+
+      {(snapshot.adLibraryFavorites ?? []).length > 0 && (
+        <div className="bg-[#121A1F] border border-[#1E2A31] rounded-xl p-5 space-y-3">
+          <div className="flex items-center gap-2 text-sm font-semibold text-white">
+            <Star className="w-4 h-4 text-amber-400" />
+            Búsquedas favoritas ({snapshot.adLibraryFavorites.length})
+          </div>
+          <div className="space-y-2">
+            {snapshot.adLibraryFavorites.map((fav) => (
+              <div
+                key={fav.id}
+                className="flex flex-wrap items-center justify-between gap-2 bg-[#0B1114] border border-[#1E2A31] rounded-lg px-3 py-2 text-xs"
+              >
+                <div className="min-w-0">
+                  <div className="font-medium text-white truncate">{fav.label}</div>
+                  <div className="text-[11px] text-slate-500 truncate">
+                    {fav.country} · {fav.query || 'Personalizada'}
+                  </div>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => void bridge.fb.openBrowser(snapshot.activeAccountId, fav.url)}
+                    className="px-2.5 py-1 rounded bg-emerald-500 text-slate-950 font-semibold"
+                  >
+                    Abrir
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void bridge.clipboard.write(fav.url)}
+                    className="px-2.5 py-1 rounded bg-[#121A1F] border border-[#1E2A31] text-slate-200"
+                  >
+                    Copiar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const next = snapshot.adLibraryFavorites.filter((x) => x.id !== fav.id);
+                      await bridge.data.saveAdLibraryFavorites(next);
+                      await onRefresh();
+                    }}
+                    className="p-1 text-slate-400 hover:text-red-400"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       <div className="bg-[#121A1F] border border-[#1E2A31] rounded-xl p-5 space-y-4">
         <div>

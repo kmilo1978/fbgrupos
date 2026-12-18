@@ -23,6 +23,7 @@ contextBridge.exposeInMainWorld('fbgruposApi', {
     saveOpportunity: (item: unknown) => invoke('opportunity:upsert', item),
     deleteOpportunity: (id: string) => invoke('opportunity:delete', id),
     saveOpportunityKeywords: (keywords: string[]) => invoke('opportunityKeywords:save', keywords),
+    saveAdLibraryFavorites: (favorites: unknown) => invoke('adLibraryFavorites:save', favorites),
     clearLogs: () => invoke('logs:clear'),
     appendLog: (log: unknown) => invoke('logs:append', log),
   },

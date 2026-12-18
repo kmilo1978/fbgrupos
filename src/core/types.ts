@@ -125,6 +125,15 @@ export interface OpportunityItem {
   createdAt: number;
 }
 
+export interface AdLibraryFavorite {
+  id: string;
+  label: string;
+  url: string;
+  query: string;
+  country: string;
+  createdAt: number;
+}
+
 export interface AiConfig {
   provider: 'Groq' | 'OpenAI' | 'OpenRouter' | 'DeepSeek' | 'Gemini' | 'Custom';
   endpoint: string;

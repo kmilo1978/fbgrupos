@@ -4,6 +4,7 @@ import initSqlJs, { type Database } from 'sql.js';
 import type {
   Account,
   ActivityLog,
+  AdLibraryFavorite,
   AiConfig,
   AppSettings,
   Campaign,
@@ -30,6 +31,7 @@ export interface AppDataSnapshot {
   joinTemplates: JoinTemplate[];
   opportunities: OpportunityItem[];
   opportunityKeywords: string[];
+  adLibraryFavorites: AdLibraryFavorite[];
   activeAccountId: string;
 }
 
@@ -606,6 +608,7 @@ export class SqliteStore {
       joinTemplates: this.getSetting<JoinTemplate[]>('joinTemplates', []),
       opportunities: this.listOpportunities(),
       opportunityKeywords: this.getSetting<string[]>('opportunityKeywords', []),
+      adLibraryFavorites: this.getSetting<AdLibraryFavorite[]>('adLibraryFavorites', []),
       activeAccountId: this.getSetting('activeAccountId', 'default'),
     };
   }
