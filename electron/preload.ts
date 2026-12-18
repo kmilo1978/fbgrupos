@@ -48,6 +48,11 @@ contextBridge.exposeInMainWorld('fbgruposApi', {
     askHelp: (cfg: unknown, question: string, manualText: string, ctx: unknown) =>
       invoke('ai:askHelp', cfg, question, manualText, ctx),
   },
+  trends: {
+    fetch: (country: string) => invoke('trends:fetch', country),
+    angle: (cfg: unknown, trendTitle: string, businessContext: string) =>
+      invoke('trends:angle', cfg, trendTitle, businessContext),
+  },
   meta: {
     fetchPages: (token: string) => invoke('meta:fetchPages', token),
   },

@@ -7,6 +7,7 @@ import { JobEngine } from './jobEngine';
 import { testAiConnection, fetchAiModels, generateAiVariant, generateAssistedReplies } from '../src/core/aiClient';
 import { analyzeOpportunityWithAi, type AnalyzeOpportunityInput } from '../src/core/opportunities';
 import { askSystemAssistant, type HelpContextSummary } from '../src/core/helpAssistant';
+import { fetchGoogleTrends, generateTrendAngleWithAi } from '../src/core/trends';
 import { fetchManagedPages } from '../src/core/metaGraph';
 import type { Account, ActivityLog, AiConfig, AppSettings, Campaign, Destination, DestinationKind, MediaItem, OpportunityItem, ScheduledJob } from '../src/core/types';
 
@@ -195,6 +196,12 @@ function registerIpc(): void {
     'ai:askHelp',
     (_e, cfg: AiConfig, question: string, manualText: string, ctx: HelpContextSummary) =>
       askSystemAssistant(cfg, question, manualText, ctx),
+  );
+  ipcMain.handle('trends:fetch', (_e, country: string) => fetchGoogleTrends(country));
+  ipcMain.handle(
+    'trends:angle',
+    (_e, cfg: AiConfig, trendTitle: string, businessContext: string) =>
+      generateTrendAngleWithAi(cfg, trendTitle, businessContext),
   );
 
   ipcMain.handle('meta:fetchPages', (_e, token: string) => fetchManagedPages(token));

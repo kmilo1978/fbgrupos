@@ -10,6 +10,7 @@ import { ScheduleView } from './views/ScheduleView';
 import { GrowthView } from './views/GrowthView';
 import { OpportunitiesView } from './views/OpportunitiesView';
 import { AdLibraryView } from './views/AdLibraryView';
+import { TrendsView } from './views/TrendsView';
 import { ThreadsView } from './views/ThreadsView';
 import { AiView } from './views/AiView';
 import { ActivityView } from './views/ActivityView';
@@ -184,6 +185,35 @@ export function App() {
                     updatedAt: now,
                   });
                   setActiveTab('compose');
+                }}
+              />
+            )}
+            {activeTab === 'trends' && (
+              <TrendsView
+                snapshot={snapshot}
+                onUseInCompose={(text) => {
+                  const now = Date.now();
+                  setEditingCampaign({
+                    id: crypto.randomUUID(),
+                    name: 'Desde Radar de Trends',
+                    text,
+                    link: '',
+                    commentText: '',
+                    media: [],
+                    destinationKind: 'group',
+                    destinationIds: [],
+                    accountIds: [snapshot.activeAccountId],
+                    delaySeconds: 60,
+                    parallelAccounts: false,
+                    useAi: false,
+                    createdAt: now,
+                    updatedAt: now,
+                  });
+                  setActiveTab('compose');
+                }}
+                onUseInThreads={(text) => {
+                  void bridge.clipboard.write(text);
+                  setActiveTab('threads');
                 }}
               />
             )}

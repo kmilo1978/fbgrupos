@@ -46,6 +46,7 @@ import {
   publishToThreadsApi,
   splitIntoThreadParts,
 } from '../src/core/threads';
+import { parseGoogleTrendsRss } from '../src/core/trends';
 import { SqliteStore } from '../electron/db';
 import { createScheduledJobRecord, JobEngine } from '../electron/jobEngine';
 
@@ -609,5 +610,23 @@ describe('AI Client & Meta Graph helpers (F-09, F-12, F-13)', () => {
     const ok = await publishToThreadsApi('123', 'tok', 'Hola Threads', { topicTag: 'marketing' }, mockThreadsFetch);
     expect(ok.ok).toBe(true);
     expect(ok.threadId).toBe('thread_pub_1');
+  });
+
+  it('parses Google Trends RSS items accurately', () => {
+    const sampleXml = `
+      <rss><channel>
+        <item>
+          <title><![CDATA[Inteligencia Artificial]]></title>
+          <ht:approx_traffic>50K+</ht:approx_traffic>
+          <pubDate>Fri, 18 Dec 2026 16:00:00 -0500</pubDate>
+          <link>https://trends.google.com/example</link>
+          <ht:news_item_title>Nueva herramienta viral</ht:news_item_title>
+        </item>
+      </channel></rss>
+    `;
+    const parsed = parseGoogleTrendsRss(sampleXml);
+    expect(parsed).toHaveLength(1);
+    expect(parsed[0].title).toBe('Inteligencia Artificial');
+    expect(parsed[0].approxTraffic).toBe('50K+');
   });
 });
