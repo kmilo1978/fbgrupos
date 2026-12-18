@@ -8,6 +8,7 @@ import {
   Flag,
   CalendarClock,
   TrendingUp,
+  Sparkles,
   Cpu,
   Activity,
   Settings,
@@ -34,6 +35,7 @@ const MAIN_ITEMS: { id: NavTabId; label: string; icon: React.ComponentType<{ cla
 const TOOL_ITEMS: { id: NavTabId; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
   { id: 'schedule', label: 'Programador', icon: CalendarClock },
   { id: 'growth', label: 'Crecimiento', icon: TrendingUp },
+  { id: 'opportunities', label: 'Oportunidades IA', icon: Sparkles },
   { id: 'ai', label: 'Inteligencia IA', icon: Cpu },
   { id: 'activity', label: 'Actividad', icon: Activity },
   { id: 'settings', label: 'Ajustes', icon: Settings },

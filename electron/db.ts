@@ -10,6 +10,10 @@ import type {
   Destination,
   DestinationKind,
   JoinTemplate,
+  OpportunityIntent,
+  OpportunityItem,
+  OpportunityStatus,
+  OpportunityTargetKind,
   ScheduledJob,
   ViralConfig,
 } from '../src/core/types';
@@ -24,6 +28,8 @@ export interface AppDataSnapshot {
   aiConfig: AiConfig;
   settings: AppSettings;
   joinTemplates: JoinTemplate[];
+  opportunities: OpportunityItem[];
+  opportunityKeywords: string[];
   activeAccountId: string;
 }
 
@@ -159,6 +165,22 @@ export class SqliteStore {
       CREATE TABLE IF NOT EXISTS settings (
         key TEXT PRIMARY KEY,
         value_json TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS opportunities (
+        id TEXT PRIMARY KEY,
+        target_kind TEXT NOT NULL,
+        search_query TEXT DEFAULT '',
+        post_url TEXT DEFAULT '',
+        post_text TEXT NOT NULL,
+        comments_text TEXT DEFAULT '',
+        comment_count INTEGER NOT NULL DEFAULT 0,
+        intent TEXT NOT NULL DEFAULT 'media',
+        intent_reason TEXT DEFAULT '',
+        suggested_reply TEXT DEFAULT '',
+        include_link INTEGER NOT NULL DEFAULT 0,
+        utm_url TEXT DEFAULT '',
+        status TEXT NOT NULL DEFAULT 'pending',
+        created_at INTEGER NOT NULL
       );
     `);
 
@@ -516,6 +538,61 @@ export class SqliteStore {
     this.persist();
   }
 
+  listOpportunities(): OpportunityItem[] {
+    return this.queryAll<Record<string, unknown>>(
+      'SELECT * FROM opportunities ORDER BY created_at DESC',
+    ).map((r) => ({
+      id: String(r.id),
+      targetKind: r.target_kind as OpportunityTargetKind,
+      searchQuery: String(r.search_query ?? ''),
+      postUrl: String(r.post_url ?? ''),
+      postText: String(r.post_text),
+      commentsText: String(r.comments_text ?? ''),
+      commentCount: Number(r.comment_count ?? 0),
+      intent: r.intent as OpportunityIntent,
+      intentReason: String(r.intent_reason ?? ''),
+      suggestedReply: String(r.suggested_reply ?? ''),
+      includeLink: Number(r.include_link) === 1,
+      utmUrl: String(r.utm_url ?? ''),
+      status: r.status as OpportunityStatus,
+      createdAt: Number(r.created_at),
+    }));
+  }
+
+  upsertOpportunity(item: OpportunityItem): void {
+    this.db.run(
+      `INSERT INTO opportunities (id, target_kind, search_query, post_url, post_text, comments_text, comment_count, intent, intent_reason, suggested_reply, include_link, utm_url, status, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(id) DO UPDATE SET
+         suggested_reply = excluded.suggested_reply,
+         status = excluded.status,
+         include_link = excluded.include_link,
+         utm_url = excluded.utm_url`,
+      [
+        item.id,
+        item.targetKind,
+        item.searchQuery,
+        item.postUrl,
+        item.postText,
+        item.commentsText,
+        item.commentCount,
+        item.intent,
+        item.intentReason,
+        item.suggestedReply,
+        item.includeLink ? 1 : 0,
+        item.utmUrl,
+        item.status,
+        item.createdAt,
+      ],
+    );
+    this.persist();
+  }
+
+  deleteOpportunity(id: string): void {
+    this.db.run('DELETE FROM opportunities WHERE id = ?', [id]);
+    this.persist();
+  }
+
   getSnapshot(): AppDataSnapshot {
     return {
       accounts: this.listAccounts(),
@@ -527,6 +604,8 @@ export class SqliteStore {
       aiConfig: this.getSetting('aiConfig', DEFAULT_AI),
       settings: this.getSetting('appSettings', DEFAULT_SETTINGS),
       joinTemplates: this.getSetting<JoinTemplate[]>('joinTemplates', []),
+      opportunities: this.listOpportunities(),
+      opportunityKeywords: this.getSetting<string[]>('opportunityKeywords', []),
       activeAccountId: this.getSetting('activeAccountId', 'default'),
     };
   }

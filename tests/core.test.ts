@@ -17,6 +17,11 @@ import {
   publishToPageGraphApi,
 } from '../src/core/metaGraph';
 import { parseBulkDestinations } from '../src/core/bulkImport';
+import {
+  analyzeOpportunityWithAi,
+  buildRandomSearchUrl,
+  buildUtmUrl,
+} from '../src/core/opportunities';
 import { SqliteStore } from '../electron/db';
 import { createScheduledJobRecord, JobEngine } from '../electron/jobEngine';
 
@@ -275,5 +280,77 @@ describe('AI Client & Meta Graph helpers (F-09, F-12, F-13)', () => {
     const logs = store.listActivityLogs();
     expect(logs.some((l) => l.status === 'pending_approval')).toBe(true);
     expect(logs.some((l) => l.accountName === 'Cuenta B')).toBe(true);
+  });
+
+  it('builds UTM links, random group/post searches, and classifies opportunities by minComments', async () => {
+    const utm = buildUtmUrl('https://miweb.com/demo', {
+      medium: 'post',
+      campaign: 'Lanzamiento Pro',
+      content: 'op1',
+    });
+    expect(utm).toContain('utm_source=facebook');
+    expect(utm).toContain('utm_medium=post');
+    expect(utm).toContain('utm_campaign=lanzamiento_pro');
+    expect(utm).toContain('utm_content=op1');
+
+    const groupSearch = buildRandomSearchUrl(['ventas'], 'group', () => 0);
+    const postSearch = buildRandomSearchUrl(['ventas'], 'post', () => 0);
+    expect(groupSearch?.url).toContain('/search/groups/?q=ventas');
+    expect(postSearch?.url).toContain('/search/posts/?q=ventas');
+
+    const cfg = {
+      provider: 'OpenAI' as const,
+      endpoint: 'https://api.openai.com/v1/chat/completions',
+      apiKey: 'sk-test',
+      model: 'gpt-4o-mini',
+    };
+    const belowMin = await analyzeOpportunityWithAi(cfg, {
+      targetKind: 'post',
+      postText: 'Busco agencia',
+      commentsText: '',
+      commentCount: 2,
+      minComments: 5,
+      businessContext: 'Agencia',
+      includeLink: true,
+      utmUrl: utm,
+    });
+    expect(belowMin.ok).toBe(false);
+
+    const mockOpFetch = vi.fn(async () =>
+      new Response(
+        JSON.stringify({
+          choices: [
+            {
+              message: {
+                content: JSON.stringify({
+                  intent: 'alta',
+                  reason: 'Pregunta directa por precio',
+                  reply: `Te comparto más detalles aquí: ${utm}`,
+                }),
+              },
+            },
+          ],
+        }),
+        { status: 200 },
+      ),
+    ) as unknown as typeof fetch;
+
+    const okRes = await analyzeOpportunityWithAi(
+      cfg,
+      {
+        targetKind: 'group',
+        postText: '¿Cuánto cuesta una web?',
+        commentsText: 'Yo también busco precio',
+        commentCount: 8,
+        minComments: 5,
+        businessContext: 'Agencia web',
+        includeLink: true,
+        utmUrl: utm,
+      },
+      mockOpFetch,
+    );
+    expect(okRes.ok).toBe(true);
+    expect(okRes.intent).toBe('alta');
+    expect(okRes.suggestedReply).toContain('utm_source=facebook');
   });
 });

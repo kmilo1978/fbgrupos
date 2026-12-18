@@ -9,10 +9,12 @@ import type {
   JobState,
   JoinTemplate,
   MediaItem,
+  OpportunityItem,
   ScheduledJob,
   ViralConfig,
 } from '../core/types';
 import { testAiConnection, fetchAiModels, generateAiVariant, generateAssistedReplies } from '../core/aiClient';
+import { analyzeOpportunityWithAi, type AnalyzeOpportunityInput, type AnalyzeOpportunityResult } from '../core/opportunities';
 import { fetchManagedPages } from '../core/metaGraph';
 import { resolveSpintax } from '../core/spintax';
 
@@ -26,6 +28,8 @@ export interface AppSnapshot {
   aiConfig: AiConfig;
   settings: AppSettings;
   joinTemplates: JoinTemplate[];
+  opportunities: OpportunityItem[];
+  opportunityKeywords: string[];
   activeAccountId: string;
 }
 
@@ -46,6 +50,9 @@ interface ElectronApi {
     saveAiConfig: (cfg: AiConfig) => Promise<{ ok: boolean }>;
     saveSettings: (s: AppSettings) => Promise<{ ok: boolean }>;
     saveJoinTemplates: (templates: JoinTemplate[]) => Promise<{ ok: boolean }>;
+    saveOpportunity: (item: OpportunityItem) => Promise<{ ok: boolean }>;
+    deleteOpportunity: (id: string) => Promise<{ ok: boolean }>;
+    saveOpportunityKeywords: (keywords: string[]) => Promise<{ ok: boolean }>;
     clearLogs: () => Promise<{ ok: boolean }>;
     appendLog: (log: ActivityLog) => Promise<{ ok: boolean }>;
   };
@@ -69,6 +76,10 @@ interface ElectronApi {
       promptText: string,
       context: string,
     ) => Promise<{ ok: boolean; suggestions: string[]; error?: string }>;
+    analyzeOpportunity: (
+      cfg: AiConfig,
+      input: AnalyzeOpportunityInput,
+    ) => Promise<AnalyzeOpportunityResult>;
   };
   meta: {
     fetchPages: (token: string) => ReturnType<typeof fetchManagedPages>;
@@ -141,6 +152,8 @@ const INITIAL_SNAPSHOT: AppSnapshot = {
     theme: 'dark',
   },
   joinTemplates: [],
+  opportunities: [],
+  opportunityKeywords: [],
   activeAccountId: 'default',
 };
 
@@ -266,6 +279,26 @@ export const bridge: ElectronApi = window.fbgruposApi ?? {
       writeLocal(s);
       return { ok: true };
     },
+    saveOpportunity: async (item) => {
+      const s = readLocal();
+      const idx = s.opportunities.findIndex((o) => o.id === item.id);
+      if (idx >= 0) s.opportunities[idx] = item;
+      else s.opportunities.unshift(item);
+      writeLocal(s);
+      return { ok: true };
+    },
+    deleteOpportunity: async (id) => {
+      const s = readLocal();
+      s.opportunities = s.opportunities.filter((o) => o.id !== id);
+      writeLocal(s);
+      return { ok: true };
+    },
+    saveOpportunityKeywords: async (keywords) => {
+      const s = readLocal();
+      s.opportunityKeywords = keywords;
+      writeLocal(s);
+      return { ok: true };
+    },
     clearLogs: async () => {
       const s = readLocal();
       s.activityLogs = [];
@@ -337,6 +370,7 @@ export const bridge: ElectronApi = window.fbgruposApi ?? {
     variant: (cfg, text) => generateAiVariant(cfg, text),
     assistReplies: (cfg, mode, promptText, context) =>
       generateAssistedReplies(cfg, mode, promptText, context),
+    analyzeOpportunity: (cfg, input) => analyzeOpportunityWithAi(cfg, input),
   },
   meta: {
     fetchPages: (token) => fetchManagedPages(token),

@@ -5,8 +5,9 @@ import crypto from 'node:crypto';
 import { SqliteStore } from './db';
 import { JobEngine } from './jobEngine';
 import { testAiConnection, fetchAiModels, generateAiVariant, generateAssistedReplies } from '../src/core/aiClient';
+import { analyzeOpportunityWithAi, type AnalyzeOpportunityInput } from '../src/core/opportunities';
 import { fetchManagedPages } from '../src/core/metaGraph';
-import type { Account, ActivityLog, AiConfig, AppSettings, Campaign, Destination, DestinationKind, MediaItem, ScheduledJob } from '../src/core/types';
+import type { Account, ActivityLog, AiConfig, AppSettings, Campaign, Destination, DestinationKind, MediaItem, OpportunityItem, ScheduledJob } from '../src/core/types';
 
 let mainWindow: BrowserWindow | null = null;
 let store: SqliteStore;
@@ -124,6 +125,21 @@ function registerIpc(): void {
     broadcast('data:changed');
     return { ok: true };
   });
+  ipcMain.handle('opportunity:upsert', (_e, item: OpportunityItem) => {
+    store.upsertOpportunity(item);
+    broadcast('data:changed');
+    return { ok: true };
+  });
+  ipcMain.handle('opportunity:delete', (_e, id: string) => {
+    store.deleteOpportunity(id);
+    broadcast('data:changed');
+    return { ok: true };
+  });
+  ipcMain.handle('opportunityKeywords:save', (_e, keywords: string[]) => {
+    store.setSetting('opportunityKeywords', keywords);
+    broadcast('data:changed');
+    return { ok: true };
+  });
   ipcMain.handle('logs:clear', () => {
     store.clearActivityLogs();
     broadcast('data:changed');
@@ -163,6 +179,11 @@ function registerIpc(): void {
     'ai:assistReplies',
     (_e, cfg: AiConfig, mode: 'join_questions' | 'comment_ideas', promptText: string, context: string) =>
       generateAssistedReplies(cfg, mode, promptText, context),
+  );
+  ipcMain.handle(
+    'ai:analyzeOpportunity',
+    (_e, cfg: AiConfig, input: AnalyzeOpportunityInput) =>
+      analyzeOpportunityWithAi(cfg, input),
   );
 
   ipcMain.handle('meta:fetchPages', (_e, token: string) => fetchManagedPages(token));

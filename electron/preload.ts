@@ -20,6 +20,9 @@ contextBridge.exposeInMainWorld('fbgruposApi', {
     saveAiConfig: (cfg: unknown) => invoke('ai:save', cfg),
     saveSettings: (settings: unknown) => invoke('settings:save', settings),
     saveJoinTemplates: (templates: unknown) => invoke('joinTemplates:save', templates),
+    saveOpportunity: (item: unknown) => invoke('opportunity:upsert', item),
+    deleteOpportunity: (id: string) => invoke('opportunity:delete', id),
+    saveOpportunityKeywords: (keywords: string[]) => invoke('opportunityKeywords:save', keywords),
     clearLogs: () => invoke('logs:clear'),
     appendLog: (log: unknown) => invoke('logs:append', log),
   },
@@ -39,6 +42,8 @@ contextBridge.exposeInMainWorld('fbgruposApi', {
     variant: (cfg: unknown, text: string) => invoke('ai:variant', cfg, text),
     assistReplies: (cfg: unknown, mode: string, promptText: string, context: string) =>
       invoke('ai:assistReplies', cfg, mode, promptText, context),
+    analyzeOpportunity: (cfg: unknown, input: unknown) =>
+      invoke('ai:analyzeOpportunity', cfg, input),
   },
   meta: {
     fetchPages: (token: string) => invoke('meta:fetchPages', token),

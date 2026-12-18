@@ -7,6 +7,7 @@ export type NavTabId =
   | 'pages'
   | 'schedule'
   | 'growth'
+  | 'opportunities'
   | 'ai'
   | 'activity'
   | 'settings';
@@ -100,6 +101,27 @@ export interface JoinTemplate {
   id: string;
   title: string;
   answer: string;
+}
+
+export type OpportunityTargetKind = 'group' | 'post';
+export type OpportunityIntent = 'alta' | 'media' | 'baja' | 'ruido';
+export type OpportunityStatus = 'pending' | 'approved' | 'discarded';
+
+export interface OpportunityItem {
+  id: string;
+  targetKind: OpportunityTargetKind;
+  searchQuery: string;
+  postUrl: string;
+  postText: string;
+  commentsText: string;
+  commentCount: number;
+  intent: OpportunityIntent;
+  intentReason: string;
+  suggestedReply: string;
+  includeLink: boolean;
+  utmUrl: string;
+  status: OpportunityStatus;
+  createdAt: number;
 }
 
 export interface AiConfig {

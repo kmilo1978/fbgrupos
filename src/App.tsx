@@ -7,6 +7,7 @@ import { AccountsView } from './views/AccountsView';
 import { DestinationsView } from './views/DestinationsView';
 import { ScheduleView } from './views/ScheduleView';
 import { GrowthView } from './views/GrowthView';
+import { OpportunitiesView } from './views/OpportunitiesView';
 import { AiView } from './views/AiView';
 import { ActivityView } from './views/ActivityView';
 import { SettingsView } from './views/SettingsView';
@@ -153,6 +154,9 @@ export function App() {
             )}
             {activeTab === 'growth' && (
               <GrowthView snapshot={snapshot} onRefresh={refresh} />
+            )}
+            {activeTab === 'opportunities' && (
+              <OpportunitiesView snapshot={snapshot} onRefresh={refresh} />
             )}
             {activeTab === 'ai' && <AiView snapshot={snapshot} onRefresh={refresh} />}
             {activeTab === 'activity' && (
