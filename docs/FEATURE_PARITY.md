@@ -1,7 +1,7 @@
 # Matriz de Paridad Funcional — FBGrupos vs FB AutoGruPost Pro
 
 > **Actualizado:** 2026-12-18  
-> **Pruebas automatizadas:** `tests/core.test.ts` — **13/13 pruebas aprobadas** (`vitest run`).  
+> **Pruebas automatizadas:** `tests/core.test.ts` — **14/14 pruebas aprobadas** (`vitest run`).  
 > **Compilación:** `tsc && vite build && tsc -p tsconfig.electron.json` + `electron-builder --win` — aprobada sin errores.
 
 | ID | Módulo | Pantalla original | Funcionalidad | Evidencia | Entradas | Salidas | Comportamiento | Dependencias | Implementación propuesta | Estado | Prueba de aceptación |
@@ -28,4 +28,4 @@
 | **F-20** | Biblioteca de Anuncios | `Anuncios Meta` | Buscador avanzado Meta Ad Library, favoritos y analizador IA | `src/core/adLibrary.ts`, `AdLibraryView.tsx` | Modo, palabra/frase/anunciante, país, medio, idioma, fechas, plataformas | URL Ad Library, favoritos SQLite, 3 variaciones Spintax | Incluye `is_targeted_country=false`, tipo `Personalizado…` y guardado de favoritos | SQLite (`adLibraryFavorites`) | `buildAdLibraryUrl` + `inspireCopyFromAd` | PROBADA | `tests/core.test.ts` verifica URLs avanzadas y tipo personalizado. |
 | **F-21** | Escudo Meta One | `Cuentas` / `Publicar` / `Oportunidades` | Cuota mensual de enlaces externos y tope diario por antigüedad | `src/core/metaQuotas.ts`, `electron/jobEngine.ts` | Plan Meta One, antigüedad, logs | Contadores en vivo, omisión automática de enlaces externos | Reinicio mensual automático; ignora `wa.me`, `instagram.com`, `threads.net` | SQLite (`accounts`, `activity_logs`) | `computeAccountUsage` + `stripExternalLinks` | PROBADA | `tests/core.test.ts` verifica cuota 2/2 y conservación de WhatsApp/IG. |
 | **F-22** | Ayuda integrada | Todas las pantallas | Burbuja `Asistente FBGrupos` (local + IA) | `src/core/helpAssistant.ts`, `HelpAssistantWidget.tsx` | Pregunta del usuario + estado en vivo | Respuesta instantánea local o vía IA | Burbuja circular compacta con `×` para ocultar | `MANUAL_DE_USUARIO.md` + `aiClient` | `answerHelpLocally` + `askSystemAssistant` | PROBADA | `tests/core.test.ts` verifica respuestas locales y fallback. |
-| **F-23** | Threads (Hoja de ruta) | *Pendiente* | Publicador, optimizador IA, temas, GIFs y enlaces (máx. 5) | Investigación Web Meta Threads API | Token Threads API, texto/media, `topic_tag` | Hilo publicado o asistido | Documentada tras investigar capacidades oficiales de Threads API | Meta Threads API | Planificada para próxima versión | NO CONFIRMADA | Pendiente de implementación. |
+| **F-23** | Threads | `Threads` | Publicador API oficial / asistido, optimizador IA, temas, GIFs y tope de 5 enlaces | `src/core/threads.ts`, `ThreadsView.tsx` | Token Threads API, texto/media, `topic_tag` | Hilo publicado o copiado | Divide hilos <=500 car., valida máx. 5 enlaces, busca temas/GIPHY | Meta Threads API v1.0 | `publishToThreadsApi` + `optimizeForThreadsWithAi` | PROBADA | `tests/core.test.ts` verifica límite 5 enlaces, división y API. |

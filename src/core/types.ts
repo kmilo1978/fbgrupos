@@ -9,6 +9,7 @@ export type NavTabId =
   | 'growth'
   | 'opportunities'
   | 'ad_library'
+  | 'threads'
   | 'ai'
   | 'activity'
   | 'settings';

@@ -39,6 +39,13 @@ import {
   isMetaInternalLink,
   stripExternalLinks,
 } from '../src/core/metaQuotas';
+import {
+  buildGiphySearchUrl,
+  buildThreadsSearchUrl,
+  countLinksInText,
+  publishToThreadsApi,
+  splitIntoThreadParts,
+} from '../src/core/threads';
 import { SqliteStore } from '../electron/db';
 import { createScheduledJobRecord, JobEngine } from '../electron/jobEngine';
 
@@ -575,5 +582,32 @@ describe('AI Client & Meta Graph helpers (F-09, F-12, F-13)', () => {
     expect(usage.linkQuotaReached).toBe(true);
     expect(usage.dailyPostLimit).toBe(15);
     expect(usage.warning).toContain('2/2');
+  });
+
+  it('supports Threads link limit (max 5), thread splitting, search URLs, and API publishing', async () => {
+    expect(countLinksInText('https://a.com https://b.com https://c.com')).toBe(3);
+    expect(buildThreadsSearchUrl('marketing digital')).toContain('threads.net/search?q=marketing%20digital');
+    expect(buildGiphySearchUrl('feliz viernes')).toContain('giphy.com/search/feliz-viernes');
+
+    const longText = 'palabra '.repeat(120);
+    const parts = splitIntoThreadParts(longText, 500);
+    expect(parts.length).toBeGreaterThan(1);
+    expect(parts.every((p) => p.length <= 500)).toBe(true);
+
+    const tooManyLinks = Array.from({ length: 6 }, (_, i) => `https://site${i}.com`).join(' ');
+    const blocked = await publishToThreadsApi('123', 'tok', tooManyLinks);
+    expect(blocked.ok).toBe(false);
+
+    const mockThreadsFetch = vi.fn(async (url: RequestInfo | URL) => {
+      const s = String(url);
+      if (s.endsWith('/threads_publish')) {
+        return new Response(JSON.stringify({ id: 'thread_pub_1' }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ id: 'container_1' }), { status: 200 });
+    }) as unknown as typeof fetch;
+
+    const ok = await publishToThreadsApi('123', 'tok', 'Hola Threads', { topicTag: 'marketing' }, mockThreadsFetch);
+    expect(ok.ok).toBe(true);
+    expect(ok.threadId).toBe('thread_pub_1');
   });
 });

@@ -10,6 +10,7 @@ import { ScheduleView } from './views/ScheduleView';
 import { GrowthView } from './views/GrowthView';
 import { OpportunitiesView } from './views/OpportunitiesView';
 import { AdLibraryView } from './views/AdLibraryView';
+import { ThreadsView } from './views/ThreadsView';
 import { AiView } from './views/AiView';
 import { ActivityView } from './views/ActivityView';
 import { SettingsView } from './views/SettingsView';
@@ -185,6 +186,9 @@ export function App() {
                   setActiveTab('compose');
                 }}
               />
+            )}
+            {activeTab === 'threads' && (
+              <ThreadsView snapshot={snapshot} onRefresh={refresh} />
             )}
             {activeTab === 'ai' && <AiView snapshot={snapshot} onRefresh={refresh} />}
             {activeTab === 'activity' && (

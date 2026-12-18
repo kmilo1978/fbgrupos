@@ -127,12 +127,17 @@ Tus cuentas, grupos, campañas, programaciones, oportunidades e historial se gua
 - **Favoritos:** Botón **`Guardar en favoritos`** para guardar búsquedas en SQLite con botones **`Abrir`**, **`Copiar`** y eliminar.
 - **Analizador de copy con IA:** Pega un anuncio de referencia para desarmar su estructura y generar **3 variaciones originales con Spintax** con botón **`Usar en Publicar`**.
 
-### 3.13 `Ajustes`
+### 3.13 `Threads`
+- **Redactor y optimizador IA:** Convierte textos largos en hilos conversacionales (`<= 500` caracteres por parte) y valida en vivo el límite oficial de **5 enlaces por post**.
+- **Buscador de temas y GIFs:** Abre búsquedas por tema en **Threads** y búsquedas de GIF en **GIPHY**.
+- **Publicación:** Publica directo con **Meta Threads API oficial** (`Threads User ID` + `Access Token` + `topic_tag` + URL pública de imagen/video) o con **`Copiar y abrir Threads`**.
+
+### 3.14 `Ajustes`
 - Switches animados para guía visual en flujo asistido, notificación al finalizar y sonidos.
 - **Autodiagnóstico del sistema (`Ejecutar diagnóstico`):** Verifica SQLite, cuentas activas e Inteligencia IA.
 - **Manual de Usuario (`Abrir manual`):** Visor integrado con esta guía completa dentro de la aplicación.
 
-### 3.14 Burbuja de `Asistente FBGrupos`
+### 3.15 Burbuja de `Asistente FBGrupos`
 - Botón circular compacto en la esquina inferior derecha disponible desde cualquier pantalla (con **`×`** para ocultarla si no la necesitas).
 - **Con API Key:** Responde con IA usando este manual y el estado actual de tus cuentas/grupos/campañas.
 - **Sin API Key:** Responde al instante en **modo local gratuito** con respuestas clave del manual y botones de preguntas rápidas.
