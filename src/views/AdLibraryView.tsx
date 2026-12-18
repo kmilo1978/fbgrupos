@@ -45,6 +45,8 @@ export const AdLibraryView: React.FC<AdLibraryViewProps> = ({
 }) => {
   const [params, setParams] = useState<AdLibrarySearchParams>({
     query: '',
+    searchMode: 'keyword',
+    pageId: '',
     country: 'CO',
     activeStatus: 'active',
     adType: 'all',
@@ -86,6 +88,30 @@ export const AdLibraryView: React.FC<AdLibraryViewProps> = ({
       </div>
 
       <div className="bg-[#121A1F] border border-[#1E2A31] rounded-xl p-5 space-y-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs text-slate-400">Buscar por:</span>
+          <div className="inline-flex rounded-lg bg-[#0B1114] border border-[#1E2A31] p-1">
+            {(
+              [
+                { id: 'keyword', label: 'Palabra clave' },
+                { id: 'exact', label: 'Frase exacta' },
+                { id: 'advertiser', label: 'Anunciante / Página' },
+              ] as const
+            ).map((m) => (
+              <button
+                key={m.id}
+                type="button"
+                onClick={() => setParams({ ...params, searchMode: m.id })}
+                className={`px-3 py-1 rounded-md text-xs font-medium ${
+                  params.searchMode === m.id ? 'bg-emerald-500 text-slate-950' : 'text-slate-300'
+                }`}
+              >
+                {m.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
           <div className="md:col-span-2 relative">
             <Search className="w-4 h-4 text-slate-500 absolute left-3 top-2.5" />
@@ -93,7 +119,13 @@ export const AdLibraryView: React.FC<AdLibraryViewProps> = ({
               type="text"
               value={params.query}
               onChange={(e) => setParams({ ...params, query: e.target.value })}
-              placeholder="Palabra clave (ej. ortodoncia, bienes raíces, ropa deportiva)…"
+              placeholder={
+                params.searchMode === 'advertiser'
+                  ? 'Nombre de la marca o anunciante (ej. Nike Colombia)…'
+                  : params.searchMode === 'exact'
+                    ? 'Frase exacta entre anuncios (ej. envío gratis hoy)…'
+                    : 'Palabra clave (ej. ortodoncia, bienes raíces, ropa deportiva)…'
+              }
               className="w-full bg-[#0B1114] border border-[#1E2A31] rounded-lg pl-9 pr-3 py-2 text-xs text-slate-100"
             />
           </div>
@@ -109,6 +141,22 @@ export const AdLibraryView: React.FC<AdLibraryViewProps> = ({
             ))}
           </select>
         </div>
+
+        {params.searchMode === 'advertiser' && (
+          <input
+            type="text"
+            value={params.pageId ?? ''}
+            onChange={(e) => setParams({ ...params, pageId: e.target.value })}
+            placeholder="ID numérico de la Fanpage (opcional, ej. 1234567890) para ir directo a todos sus anuncios"
+            className="w-full bg-[#0B1114] border border-[#1E2A31] rounded-lg px-3 py-2 text-xs font-mono text-slate-100"
+          />
+        )}
+
+        {!params.query.trim() && !(params.searchMode === 'advertiser' && params.pageId?.trim()) && params.adType === 'all' && (
+          <div className="text-[11px] text-amber-300 bg-amber-950/30 border border-amber-500/30 rounded-lg px-3 py-2">
+            Nota de Meta: si dejas la búsqueda vacía con «Todos los anuncios», Facebook redirige automáticamente a anuncios políticos/sociales. Escribe una palabra clave, frase exacta o anunciante.
+          </div>
+        )}
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
           <div>

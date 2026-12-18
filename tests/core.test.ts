@@ -472,6 +472,7 @@ describe('AI Client & Meta Graph helpers (F-09, F-12, F-13)', () => {
   it('builds Meta Ad Library URLs with advanced search variables', () => {
     const url = buildAdLibraryUrl({
       query: 'ortodoncia',
+      searchMode: 'keyword',
       country: 'CO',
       activeStatus: 'active',
       adType: 'all',
@@ -485,14 +486,30 @@ describe('AI Client & Meta Graph helpers (F-09, F-12, F-13)', () => {
     expect(url).toContain('facebook.com/ads/library');
     expect(url).toContain('q=ortodoncia');
     expect(url).toContain('country=CO');
+    expect(url).toContain('is_targeted_country=false');
     expect(url).toContain('media_type=video');
     expect(url).toContain('publisher_platforms%5B0%5D=facebook');
     expect(url).toContain('content_languages%5B0%5D=es');
     expect(url).toContain('start_date%5Bmin%5D=2026-01-01');
     expect(url).toContain('total_impressions');
 
+    const advUrl = buildAdLibraryUrl({
+      query: 'Nike',
+      searchMode: 'advertiser',
+      pageId: '15087023444',
+      country: 'CO',
+      activeStatus: 'active',
+      adType: 'all',
+      mediaType: 'all',
+      platforms: ['facebook'],
+      language: 'es',
+      sortMode: 'relevancy_monthly_grouped',
+    });
+    expect(advUrl).toContain('view_all_page_id=15087023444');
+
     const customUrl = buildAdLibraryUrl({
       query: 'clínica',
+      searchMode: 'exact',
       country: 'CO',
       activeStatus: 'active',
       adType: 'custom',
@@ -503,6 +520,7 @@ describe('AI Client & Meta Graph helpers (F-09, F-12, F-13)', () => {
       sortMode: 'relevancy_monthly_grouped',
     });
     expect(customUrl).toContain('ad_type=all');
+    expect(customUrl).toContain('search_type=keyword_exact_phrase');
     expect(customUrl).toContain('salud');
   });
 });

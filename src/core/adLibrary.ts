@@ -2,6 +2,8 @@ import type { AiConfig } from './types';
 
 export interface AdLibrarySearchParams {
   query: string;
+  searchMode: 'keyword' | 'exact' | 'advertiser';
+  pageId?: string;
   country: string;
   activeStatus: 'active' | 'inactive' | 'all';
   adType: 'all' | 'political_and_issue_ads' | 'housing' | 'employment' | 'credit' | 'custom';
@@ -19,16 +21,25 @@ export function buildAdLibraryUrl(params: AdLibrarySearchParams): string {
   url.searchParams.set('active_status', params.activeStatus);
   url.searchParams.set('ad_type', params.adType === 'custom' ? 'all' : params.adType);
   url.searchParams.set('country', params.country || 'ALL');
+  url.searchParams.set('is_targeted_country', 'false');
+
   const combinedQuery = [
     params.query.trim(),
     params.adType === 'custom' ? (params.customAdType ?? '').trim() : '',
   ]
     .filter(Boolean)
     .join(' ');
-  if (combinedQuery) {
+
+  if (params.searchMode === 'advertiser' && params.pageId?.trim() && /^\d+$/.test(params.pageId.trim())) {
+    url.searchParams.set('view_all_page_id', params.pageId.trim());
+  } else if (combinedQuery) {
     url.searchParams.set('q', combinedQuery);
-    url.searchParams.set('search_type', 'keyword_unordered');
+    url.searchParams.set(
+      'search_type',
+      params.searchMode === 'exact' ? 'keyword_exact_phrase' : 'keyword_unordered',
+    );
   }
+
   url.searchParams.set('media_type', params.mediaType);
   if (params.platforms.length > 0 && params.platforms.length < 4) {
     params.platforms.forEach((p, idx) => {
@@ -44,8 +55,8 @@ export function buildAdLibraryUrl(params: AdLibrarySearchParams): string {
   if (params.startDateMax) {
     url.searchParams.set('start_date[max]', params.startDateMax);
   }
-  url.searchParams.set('sort_data[direction]', 'desc');
   url.searchParams.set('sort_data[mode]', params.sortMode);
+  url.searchParams.set('sort_data[direction]', 'desc');
   return url.toString();
 }
 
