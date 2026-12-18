@@ -57,6 +57,8 @@ export const ComposeView: React.FC<ComposeViewProps> = ({
   const [delaySeconds, setDelaySeconds] = useState(initialCampaign?.delaySeconds ?? 60);
   const [useAi, setUseAi] = useState(initialCampaign?.useAi ?? false);
   const [rotateAccounts, setRotateAccounts] = useState(false);
+  const [shuffleOrder, setShuffleOrder] = useState(false);
+  const [randomDelayJitter, setRandomDelayJitter] = useState(true);
   const [dryRun, setDryRun] = useState(true);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [scheduleModalOpen, setScheduleModalOpen] = useState(false);
@@ -151,6 +153,8 @@ export const ComposeView: React.FC<ComposeViewProps> = ({
       delaySeconds,
       useAi,
       rotateAccounts,
+      shuffleOrder,
+      randomDelayJitter,
       dryRun,
     });
     if (!res.ok && res.error) {
@@ -516,6 +520,14 @@ export const ComposeView: React.FC<ComposeViewProps> = ({
               />
             </div>
 
+            <div className="flex items-center justify-between text-xs text-slate-300">
+              <span>Orden aleatorio de destinos</span>
+              <Switch checked={shuffleOrder} onChange={setShuffleOrder} />
+            </div>
+            <div className="flex items-center justify-between text-xs text-slate-300">
+              <span>Pausa aleatoria (±30%)</span>
+              <Switch checked={randomDelayJitter} onChange={setRandomDelayJitter} />
+            </div>
             <div className="flex items-center justify-between text-xs text-slate-300">
               <span>Modo prueba (sin publicar)</span>
               <Switch checked={dryRun} onChange={setDryRun} />

@@ -22,6 +22,11 @@ import {
   buildRandomSearchUrl,
   buildUtmUrl,
 } from '../src/core/opportunities';
+import {
+  buildRelatedGroupQueries,
+  computeJitterDelayMs,
+  shuffleArray,
+} from '../src/core/relatedGroups';
 import { SqliteStore } from '../electron/db';
 import { createScheduledJobRecord, JobEngine } from '../electron/jobEngine';
 
@@ -352,5 +357,21 @@ describe('AI Client & Meta Graph helpers (F-09, F-12, F-13)', () => {
     expect(okRes.ok).toBe(true);
     expect(okRes.intent).toBe('alta');
     expect(okRes.suggestedReply).toContain('utm_source=facebook');
+  });
+
+  it('supports related group query generation, shuffle, and jitter delays', () => {
+    const queries = buildRelatedGroupQueries('tecnologia', 4);
+    expect(queries).toHaveLength(4);
+    expect(queries.every((q) => q.includes('tecnologia'))).toBe(true);
+
+    const shuffled = shuffleArray([1, 2, 3, 4], () => 0.25);
+    expect(shuffled).toHaveLength(4);
+    expect(shuffled.sort()).toEqual([1, 2, 3, 4]);
+
+    expect(computeJitterDelayMs(60, false)).toBe(60_000);
+    const jittered = computeJitterDelayMs(60, true, () => 0.5);
+    expect(jittered).toBe(60_000);
+    const lowJitter = computeJitterDelayMs(60, true, () => 0);
+    expect(lowJitter).toBe(42_000);
   });
 });

@@ -3,6 +3,7 @@ import type { SqliteStore } from './db';
 import { resolveSpintax } from '../src/core/spintax';
 import { generateAiVariant } from '../src/core/aiClient';
 import { publishToPageGraphApi } from '../src/core/metaGraph';
+import { computeJitterDelayMs, shuffleArray } from '../src/core/relatedGroups';
 import type { Account, Campaign, Destination, JobState, ScheduledJob, ViralConfig } from '../src/core/types';
 
 export type AssistedOutcome = 'success' | 'pending_approval' | 'error';
@@ -16,6 +17,8 @@ export interface PublishRequest {
   delaySeconds: number;
   useAi: boolean;
   rotateAccounts?: boolean;
+  shuffleOrder?: boolean;
+  randomDelayJitter?: boolean;
   dryRun?: boolean;
 }
 
@@ -137,9 +140,10 @@ export class JobEngine {
 
     const allDestinations = this.store.listDestinations();
     const destMap = new Map(allDestinations.map((d) => [d.id, d]));
-    const targets = req.destinationIds
+    const rawTargets = req.destinationIds
       .map((id) => destMap.get(id))
       .filter((d): d is Destination => Boolean(d));
+    const targets = req.shuffleOrder ? shuffleArray(rawTargets) : rawTargets;
     if (targets.length === 0) {
       return { ok: false, error: 'Selecciona al menos un destino.' };
     }
@@ -239,8 +243,10 @@ export class JobEngine {
       });
 
       if (i < targets.length - 1 && !this.stopped) {
-        const delayMs = Math.max(1, req.delaySeconds) * 1000;
-        this.emitState({ currentStep: `Esperando ${req.delaySeconds}s antes del siguiente destino…` });
+        const delayMs = computeJitterDelayMs(req.delaySeconds, Boolean(req.randomDelayJitter));
+        this.emitState({
+          currentStep: `Esperando ${Math.round(delayMs / 1000)}s antes del siguiente destino…`,
+        });
         await this.sleepInterruptible(delayMs);
       }
     }

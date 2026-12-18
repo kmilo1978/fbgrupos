@@ -1,9 +1,14 @@
 import React, { useMemo, useState } from 'react';
-import { Plus, Trash2, Send, Upload, Square, Play, Search, Globe, Download, Tag } from 'lucide-react';
+import { Plus, Trash2, Send, Upload, Square, Play, Search, Globe, Download, Tag, Shuffle } from 'lucide-react';
 import type { AppSnapshot } from '../services/bridge';
 import { bridge } from '../services/bridge';
 import type { DestinationKind, MediaItem, NavTabId } from '../core/types';
 import { parseBulkDestinations } from '../core/bulkImport';
+import {
+  buildRelatedGroupQueries,
+  shuffleArray,
+  type GroupDiscoveryMode,
+} from '../core/relatedGroups';
 
 interface DestinationsViewProps {
   kind: DestinationKind;
@@ -27,6 +32,11 @@ export const DestinationsView: React.FC<DestinationsViewProps> = ({
   const [fbFeedback, setFbFeedback] = useState<string | null>(null);
   const [bulkOpen, setBulkOpen] = useState(false);
   const [bulkText, setBulkText] = useState('');
+  const [discoveryMode, setDiscoveryMode] = useState<GroupDiscoveryMode>('manual');
+  const [relatedTopic, setRelatedTopic] = useState('');
+  const [relatedQueries, setRelatedQueries] = useState<string[]>([]);
+  const [randomSelectCount, setRandomSelectCount] = useState(10);
+  const [autoRunning, setAutoRunning] = useState(false);
   const [viralCaption, setViralCaption] = useState(snapshot.viralConfig.caption);
   const [viralInterval, setViralInterval] = useState(snapshot.viralConfig.intervalMinutes);
   const [viralImages, setViralImages] = useState<MediaItem[]>(snapshot.viralConfig.images);
@@ -259,6 +269,159 @@ export const DestinationsView: React.FC<DestinationsViewProps> = ({
           </button>
         </div>
       </div>
+
+      {kind === 'group' && (
+        <div className="bg-[#121A1F] border border-[#1E2A31] rounded-xl p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div className="text-xs font-semibold text-white">
+                Agregar grupos relacionados y aleatoriedad
+              </div>
+              <div className="text-[11px] text-slate-400">
+                Elige modo Manual, Semi-automático (búsquedas guiadas) o Automático (rotación aleatoria + selección al azar).
+              </div>
+            </div>
+            <div className="inline-flex rounded-lg bg-[#0B1114] border border-[#1E2A31] p-1">
+              {(
+                [
+                  { id: 'manual', label: 'Manual' },
+                  { id: 'semi', label: 'Semi-automático' },
+                  { id: 'auto', label: 'Automático' },
+                ] as const
+              ).map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => setDiscoveryMode(m.id)}
+                  className={`px-2.5 py-1 rounded-md text-xs font-medium ${
+                    discoveryMode === m.id ? 'bg-emerald-500 text-slate-950' : 'text-slate-300'
+                  }`}
+                >
+                  {m.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {discoveryMode === 'manual' && (
+            <p className="text-xs text-slate-400">
+              Usa el formulario inferior para pegar un enlace, <span className="text-slate-200">Importar lista / CSV</span> o <span className="text-slate-200">Capturar grupo abierto</span>.
+            </p>
+          )}
+
+          {discoveryMode === 'semi' && (
+            <div className="space-y-2.5">
+              <div className="flex flex-wrap gap-2">
+                <input
+                  type="text"
+                  value={relatedTopic}
+                  onChange={(e) => setRelatedTopic(e.target.value)}
+                  placeholder="Tema base (ej. bienes raíces, ropa, autos)…"
+                  className="flex-1 min-w-[200px] bg-[#0B1114] border border-[#1E2A31] rounded-lg px-3 py-2 text-xs text-slate-100"
+                />
+                <button
+                  type="button"
+                  disabled={!relatedTopic.trim()}
+                  onClick={() => setRelatedQueries(buildRelatedGroupQueries(relatedTopic, 5))}
+                  className="px-3 py-2 rounded-lg bg-[#0B1114] border border-[#1E2A31] text-xs text-emerald-400 disabled:opacity-40"
+                >
+                  Generar búsquedas relacionadas
+                </button>
+              </div>
+              {relatedQueries.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {relatedQueries.map((rq) => (
+                    <button
+                      key={rq}
+                      type="button"
+                      onClick={async () => {
+                        await bridge.fb.openBrowser(
+                          snapshot.activeAccountId,
+                          `https://www.facebook.com/search/groups/?q=${encodeURIComponent(rq)}`,
+                        );
+                        setFbFeedback(`Abierta búsqueda "${rq}". Usa "Capturar grupo abierto" para guardarlo.`);
+                      }}
+                      className="px-2.5 py-1 rounded-lg bg-[#0B1114] border border-[#1E2A31] hover:border-emerald-500/40 text-xs text-slate-200"
+                    >
+                      🔍 {rq}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {discoveryMode === 'auto' && (
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  type="text"
+                  value={relatedTopic}
+                  onChange={(e) => setRelatedTopic(e.target.value)}
+                  placeholder="Tema para rotación automática…"
+                  className="bg-[#0B1114] border border-[#1E2A31] rounded-lg px-3 py-2 text-xs text-slate-100 w-56"
+                />
+                <button
+                  type="button"
+                  disabled={autoRunning || !relatedTopic.trim()}
+                  onClick={async () => {
+                    const queries = buildRelatedGroupQueries(relatedTopic, 3);
+                    setRelatedQueries(queries);
+                    setAutoRunning(true);
+                    for (let i = 0; i < queries.length; i += 1) {
+                      const q = queries[i];
+                      setFbFeedback(`Modo automático (${i + 1}/${queries.length}): "${q}"`);
+                      await bridge.fb.openBrowser(
+                        snapshot.activeAccountId,
+                        `https://www.facebook.com/search/groups/?q=${encodeURIComponent(q)}`,
+                      );
+                      if (i < queries.length - 1) {
+                        await new Promise((r) => setTimeout(r, 3500));
+                      }
+                    }
+                    setAutoRunning(false);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-emerald-500 disabled:opacity-40 text-slate-950 text-xs font-semibold"
+                >
+                  <Shuffle className="w-3.5 h-3.5" />
+                  {autoRunning ? 'Rotando…' : 'Rotar búsquedas relacionadas'}
+                </button>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <input
+                  type="number"
+                  min={1}
+                  max={Math.max(1, items.length)}
+                  value={randomSelectCount}
+                  onChange={(e) => setRandomSelectCount(Number(e.target.value) || 1)}
+                  className="w-16 bg-[#0B1114] border border-[#1E2A31] rounded-lg px-2 py-2 text-xs text-right font-mono text-white"
+                />
+                <button
+                  type="button"
+                  disabled={items.length === 0}
+                  onClick={async () => {
+                    const pickedIds = new Set(
+                      shuffleArray(items)
+                        .slice(0, randomSelectCount)
+                        .map((x) => x.id),
+                    );
+                    for (const g of items) {
+                      await bridge.data.toggleDestination(g.id, pickedIds.has(g.id));
+                    }
+                    setFbFeedback(`Seleccionados ${pickedIds.size} grupo(s) al azar.`);
+                    await onRefresh();
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#0B1114] border border-emerald-500/40 text-xs text-emerald-400 disabled:opacity-40"
+                >
+                  <Shuffle className="w-3.5 h-3.5" />
+                  Seleccionar al azar
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
 
       <form
         onSubmit={handleAdd}
