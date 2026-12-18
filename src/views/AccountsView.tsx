@@ -2,14 +2,19 @@ import React, { useState } from 'react';
 import { Plus, Trash2, Pencil, CheckCircle2, KeyRound, Globe } from 'lucide-react';
 import type { AppSnapshot } from '../services/bridge';
 import { bridge } from '../services/bridge';
-import type { Account } from '../core/types';
+import type { Account, NavTabId } from '../core/types';
 
 interface AccountsViewProps {
   snapshot: AppSnapshot;
+  onNavigate: (tab: NavTabId) => void;
   onRefresh: () => Promise<void>;
 }
 
-export const AccountsView: React.FC<AccountsViewProps> = ({ snapshot, onRefresh }) => {
+export const AccountsView: React.FC<AccountsViewProps> = ({
+  snapshot,
+  onNavigate,
+  onRefresh,
+}) => {
   const [newName, setNewName] = useState('');
   const [tokenModalAcc, setTokenModalAcc] = useState<Account | null>(null);
   const [tokenInput, setTokenInput] = useState('');
@@ -106,12 +111,14 @@ export const AccountsView: React.FC<AccountsViewProps> = ({ snapshot, onRefresh 
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         {snapshot.accounts.map((acc) => {
-          const groups = snapshot.destinations.filter(
+          const accGroups = snapshot.destinations.filter(
             (d) => d.accountId === acc.id && d.kind === 'group',
-          ).length;
-          const pages = snapshot.destinations.filter(
+          );
+          const accPages = snapshot.destinations.filter(
             (d) => d.accountId === acc.id && d.kind === 'page',
-          ).length;
+          );
+          const groups = accGroups.length;
+          const pages = accPages.length;
           const isActive = snapshot.activeAccountId === acc.id;
 
           return (
@@ -169,15 +176,41 @@ export const AccountsView: React.FC<AccountsViewProps> = ({ snapshot, onRefresh 
               </div>
 
               <div className="grid grid-cols-2 gap-2">
-                <div className="bg-[#0B1114] border border-[#1E2A31] rounded-lg p-2.5">
-                  <div className="text-[10px] uppercase text-slate-500">Grupos</div>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await bridge.data.setActiveAccount(acc.id);
+                    await onRefresh();
+                    onNavigate('groups');
+                  }}
+                  className="bg-[#0B1114] hover:border-emerald-500/40 border border-[#1E2A31] rounded-lg p-2.5 text-left transition-colors"
+                >
+                  <div className="text-[10px] uppercase text-slate-500">Grupos →</div>
                   <div className="text-lg font-semibold text-white">{groups}</div>
-                </div>
-                <div className="bg-[#0B1114] border border-[#1E2A31] rounded-lg p-2.5">
-                  <div className="text-[10px] uppercase text-slate-500">Páginas</div>
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await bridge.data.setActiveAccount(acc.id);
+                    await onRefresh();
+                    onNavigate('pages');
+                  }}
+                  className="bg-[#0B1114] hover:border-emerald-500/40 border border-[#1E2A31] rounded-lg p-2.5 text-left transition-colors"
+                >
+                  <div className="text-[10px] uppercase text-slate-500">Fanpages →</div>
                   <div className="text-lg font-semibold text-white">{pages}</div>
-                </div>
+                </button>
               </div>
+
+              {accPages.length > 0 && (
+                <div className="text-[11px] text-slate-400 bg-[#0B1114] border border-[#1E2A31] rounded-lg px-2.5 py-2 space-y-1">
+                  <div className="text-[10px] uppercase text-slate-500">Páginas asociadas</div>
+                  <div className="truncate text-slate-200">
+                    {accPages.slice(0, 3).map((p) => p.name).join(', ')}
+                    {accPages.length > 3 ? ` (+${accPages.length - 3})` : ''}
+                  </div>
+                </div>
+              )}
 
               <div className="flex flex-wrap gap-2">
                 <button

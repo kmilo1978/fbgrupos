@@ -191,8 +191,47 @@ export const DestinationsView: React.FC<DestinationsViewProps> = ({
             className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#0B1114] hover:bg-slate-800 border border-[#1E2A31] text-xs text-slate-200"
           >
             <Globe className="w-3.5 h-3.5 text-emerald-400" />
-            {searchQuery.trim() ? 'Buscar en Facebook' : 'Entrar a Facebook'}
+            {searchQuery.trim()
+              ? 'Buscar en Facebook'
+              : kind === 'group'
+                ? 'Mis Grupos en FB'
+                : 'Mis Fanpages en FB'}
           </button>
+          {kind === 'page' && (
+            <button
+              type="button"
+              onClick={async () => {
+                const activeAcc = snapshot.accounts.find((a) => a.id === snapshot.activeAccountId);
+                if (!activeAcc?.pageAccessToken) {
+                  setFbFeedback('Para importar automático, conecta tu token en Cuentas → API.');
+                  return;
+                }
+                setFbFeedback('Importando Fanpages desde Meta Graph API…');
+                const res = await bridge.meta.fetchPages(activeAcc.pageAccessToken);
+                if (!res.ok) {
+                  setFbFeedback(`Error Graph API: ${res.error}`);
+                  return;
+                }
+                for (const p of res.pages) {
+                  await bridge.data.saveDestination({
+                    id: `page_${p.id}`,
+                    accountId: activeAcc.id,
+                    kind: 'page',
+                    name: p.name,
+                    url: `https://www.facebook.com/${p.id}`,
+                    externalId: p.id,
+                    selected: false,
+                    createdAt: Date.now(),
+                  });
+                }
+                setFbFeedback(`Se importaron ${res.pages.length} Fanpage(s).`);
+                await onRefresh();
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#0B1114] hover:bg-slate-800 border border-[#1E2A31] text-xs text-slate-200"
+            >
+              Importar vía API
+            </button>
+          )}
           <button
             type="button"
             onClick={async () => {

@@ -258,28 +258,37 @@ function registerIpc(): void {
         ? targetUrl
         : 'https://www.facebook.com/';
 
+    const acc = store.listAccounts().find((a) => a.id === accountId);
+    const accLabel = acc?.name || accountId;
+
     let win = fbWindows.get(accountId);
     if (!win || win.isDestroyed()) {
       win = new BrowserWindow({
         width: 1180,
         height: 820,
-        title: `Facebook — ${accountId}`,
+        title: `Facebook — ${accLabel}`,
         webPreferences: {
           partition: `persist:fb_${accountId}`,
           contextIsolation: true,
           nodeIntegration: false,
         },
       });
+      win.webContents.setWindowOpenHandler(({ url }) => {
+        if (url.startsWith('https://') || url.startsWith('http://')) {
+          void win?.loadURL(url);
+        }
+        return { action: 'deny' };
+      });
       win.on('closed', () => {
         fbWindows.delete(accountId);
       });
       fbWindows.set(accountId, win);
     }
+    win.setTitle(`Facebook — ${accLabel}`);
     win.show();
     win.focus();
     await win.loadURL(safeUrl);
 
-    const acc = store.listAccounts().find((a) => a.id === accountId);
     if (acc && acc.status !== 'connected') {
       store.upsertAccount({ ...acc, status: 'connected' });
       broadcast('data:changed');

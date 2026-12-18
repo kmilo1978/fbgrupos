@@ -122,7 +122,11 @@ export function App() {
               />
             )}
             {activeTab === 'accounts' && (
-              <AccountsView snapshot={snapshot} onRefresh={refresh} />
+              <AccountsView
+                snapshot={snapshot}
+                onNavigate={setActiveTab}
+                onRefresh={refresh}
+              />
             )}
             {activeTab === 'groups' && (
               <DestinationsView
